@@ -25,12 +25,10 @@ public class FilterDialog extends ReportDialog {
         name = new TextField(ctx.t("name"));
         name.setWidthFull();
         expression = new ExpressionField(ctx, ctx.t("filter.expression"), ctx.columns(), false,
-                List.of("F = 'Closed'", "status IN ('Open', 'Pending') AND cost > 1000", "end_date < SYSDATE - 30"));
+                List.of("A = 'Closed'", "B IN ('Open', 'Pending') AND C > 1000", "D < SYSDATE - 30"));
         tabs.setWidthFull();
-        tabs.add(new Tab(new Icon(VaadinIcon.GRID_V), new com.vaadin.flow.component.html.Span(ctx.t("filter.column"))),
-                condition);
-        rowTab = tabs.add(new Tab(new Icon(VaadinIcon.LINES),
-                new com.vaadin.flow.component.html.Span(ctx.t("filter.row"))), Ui.div("ir-form", name, expression));
+        tabs.add(tab(VaadinIcon.GRID_V, ctx.t("filter.column")), condition);
+        rowTab = tabs.add(tab(VaadinIcon.LINES, ctx.t("filter.row")), Ui.div("ir-form", name, expression));
         content(tabs);
         setWidth("720px");
         if (edited != null && edited.kind() == Filter.Kind.ROW) {
@@ -43,6 +41,12 @@ public class FilterDialog extends ReportDialog {
         if (edited != null) {
             deleteButton(() -> ctx.change(s -> s.removeFilter(edited.id())));
         }
+    }
+
+    private static Tab tab(VaadinIcon icon, String text) {
+        Tab tab = new Tab(text);
+        tab.addComponentAsFirst(new Icon(icon));
+        return tab;
     }
 
     @Override

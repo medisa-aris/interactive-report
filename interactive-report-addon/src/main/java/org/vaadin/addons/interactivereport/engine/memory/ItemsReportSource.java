@@ -57,7 +57,7 @@ public final class ItemsReportSource<T> implements ReportDataSource {
     /**
      * Like {@link #of}, with flashback.
      *
-     * @param items returns the data as it was at the given moment; null means now
+     * @param items returns the data as it was at the given moment, which is now unless a user looks back
      */
     public static <T> ItemsReportSource<T> withHistory(Class<T> type,
             Function<Instant, ? extends Collection<T>> items) {
@@ -117,7 +117,7 @@ public final class ItemsReportSource<T> implements ReportDataSource {
 
     private Stream<ReportRow> rows(ReportQuery query) {
         Evaluator evaluator = new Evaluator();
-        return items.apply(query.asOf()).stream().map(item -> {
+        return items.apply(query.asOf() == null ? Instant.now() : query.asOf()).stream().map(item -> {
             Map<String, Object> values = new HashMap<>();
             properties.forEach((id, p) -> values.put(id, p.type().normalize(p.getter().apply(item))));
             query.computed().forEach((id, expr) -> values.put(id, evaluator.eval(expr, values::get)));

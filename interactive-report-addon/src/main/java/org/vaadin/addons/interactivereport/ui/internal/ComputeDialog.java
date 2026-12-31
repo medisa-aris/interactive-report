@@ -26,8 +26,8 @@ public class ComputeDialog extends ReportDialog {
         label = new TextField(ctx.t("column.label"));
         format = new FormatField(ctx);
         expression = new ExpressionField(ctx, ctx.t("compute.expression"), ctx.columns(), true,
-                List.of("I - H", "UPPER(B)", "CASE WHEN H > I THEN 'Over budget' ELSE 'OK' END",
-                        "ROUND(H / I * 100, 1)"));
+                List.of("A - B", "UPPER(C)", "CASE WHEN A > B THEN 'Over budget' ELSE 'OK' END",
+                        "ROUND(A / B * 100, 1)"));
         Button delete = deleteButton(() -> ctx.change(s -> s.removeComputation(existing.getValue().id())));
         delete.setVisible(false);
         existing.addValueChangeListener(e -> {

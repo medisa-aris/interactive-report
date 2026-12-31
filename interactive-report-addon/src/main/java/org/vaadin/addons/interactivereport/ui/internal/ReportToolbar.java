@@ -334,8 +334,8 @@ public class ReportToolbar extends Composite<Div> {
     private MenuItem labelled(HasMenuItems parent, VaadinIcon icon, String key) {
         Icon i = new Icon(icon);
         i.addClassName("ir-menu-icon");
-        MenuItem item = parent.addItem(i, e -> { });
-        item.add(new Span(ctx.t(key)));
+        MenuItem item = parent.addItem(ctx.t(key), e -> { });
+        item.addComponentAsFirst(i);
         return item;
     }
 

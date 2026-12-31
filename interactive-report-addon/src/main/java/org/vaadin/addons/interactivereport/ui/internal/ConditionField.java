@@ -46,7 +46,7 @@ class ConditionField extends CustomField<Condition> {
             Operator before = operator.getValue();
             List<Operator> list = column.getValue() == null ? List.of() : Operator.forType(column.getValue().type());
             operator.setItems(list);
-            operator.setValue(list.contains(before) ? before : list.isEmpty() ? null : list.getFirst());
+            operator.setValue(before != null && list.contains(before) ? before : list.isEmpty() ? null : list.getFirst());
             buildValues();
         });
         operator.addValueChangeListener(e -> {
