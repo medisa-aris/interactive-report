@@ -3,6 +3,7 @@ package org.vaadin.addons.interactivereport.ui.internal;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Tag;
 import com.vaadin.flow.component.dependency.JsModule;
+import java.text.DecimalFormatSymbols;
 import java.util.List;
 import java.util.function.IntConsumer;
 import org.vaadin.addons.interactivereport.engine.ChartData;
@@ -26,6 +27,8 @@ public class IrChart extends Component {
                 : ctx.messages().measure(spec.function(), spec.value() == null ? null : ctx.label(spec.value())));
         getElement().setProperty("otherText", ctx.t("chart.other"));
         getElement().setProperty("language", ctx.messages().locale().toLanguageTag());
+        DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(ctx.messages().locale());
+        getElement().setProperty("separators", "" + symbols.getDecimalSeparator() + symbols.getGroupingSeparator());
         getElement().setPropertyList("points",
                 data.points().stream().map(p -> new Item(p.label(), p.value())).toList());
         getElement().addEventListener("point-click", e -> {

@@ -3,6 +3,7 @@ package org.vaadin.addons.interactivereport.engine;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -232,5 +233,16 @@ class EngineComparisonTest {
         assertEquals(List.of("id"), r.columns());
         assertEquals(1, r.filters().size());
         assertEquals(1, same(r));
+    }
+
+    @Test
+    void searchFindsNumbersAndDatesToo() {
+        ReportEngine engine = new ReportEngine(TaskData.items());
+        assertEquals(TaskData.TASKS.stream().filter(t -> t.toString().contains("startdate=2026-03")
+                || t.toString().contains("updated=2026-03")).count(),
+                engine.count(BASE.addFilter(Filter.search("2026-03"))));
+        assertTrue(engine.count(BASE.addFilter(Filter.search("1500"))) > 0);
+        same(BASE.addFilter(Filter.search("2026-03")));
+        same(BASE.addFilter(Filter.search("-1")));
     }
 }

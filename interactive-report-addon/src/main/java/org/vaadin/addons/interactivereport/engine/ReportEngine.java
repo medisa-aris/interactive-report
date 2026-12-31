@@ -155,6 +155,16 @@ public final class ReportEngine {
         return new ReportQuery(computed, where.isEmpty() ? null : Exprs.and(where), sorts, asOf);
     }
 
+    /** Rules out numbers and dates for texts such as "laptop"; converting them for every row is slow. */
+    private static boolean canContain(ColumnType type, String text) {
+        return switch (type) {
+            case TEXT -> true;
+            case NUMBER -> text.matches("[-.0-9Ee+]+");
+            case DATE, DATETIME -> text.matches("[-:0-9 ]+");
+            case BOOLEAN -> false;
+        };
+    }
+
     private static void addSort(List<Sort> sorts, Sort sort) {
         if (sorts.stream().noneMatch(s -> s.column().equals(sort.column()))) {
             sorts.add(sort);
@@ -172,7 +182,7 @@ public final class ReportEngine {
     private Expr search(String text, Collection<ColumnInfo> columns) {
         List<Expr> any = new ArrayList<>();
         for (ColumnInfo c : columns) {
-            if (c.type() != ColumnType.BOOLEAN && (c.computed() || definition.column(c.id()).searchable())) {
+            if ((c.computed() || definition.column(c.id()).searchable()) && canContain(c.type(), text)) {
                 any.add(Exprs.contains(new Expr.Column(c.id(), c.type()), text));
             }
         }

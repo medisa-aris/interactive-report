@@ -22,6 +22,7 @@ class IrChart extends LitElement {
     valueTitle: {},
     otherText: {},
     language: {},
+    separators: {},
     _width: { state: true },
     _active: { state: true },
   };
@@ -33,6 +34,8 @@ class IrChart extends LitElement {
   declare valueTitle: string;
   declare otherText: string;
   declare language: string;
+  /** Decimal and grouping separator of the server, whose locale data can differ from the browser's. */
+  declare separators: string;
   declare _width: number;
   declare _active: number;
 
@@ -49,6 +52,7 @@ class IrChart extends LitElement {
     this.valueTitle = '';
     this.otherText = 'Other';
     this.language = '';
+    this.separators = '';
     this._width = 0;
     this._active = -1;
   }
@@ -201,10 +205,18 @@ class IrChart extends LitElement {
   }
 
   private format(value: number, compact = false): string {
-    return new Intl.NumberFormat(this.language || undefined, {
+    return this.localize(value, {
       maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1,
       notation: compact && Math.abs(value) >= 10_000 ? 'compact' : 'standard',
-    }).format(value);
+    });
+  }
+
+  private localize(value: number, options: Intl.NumberFormatOptions): string {
+    const [decimal, group] = this.separators;
+    return new Intl.NumberFormat(this.language || undefined, options)
+      .formatToParts(value)
+      .map((part) => (part.type === 'decimal' ? decimal : part.type === 'group' ? group : undefined) ?? part.value)
+      .join('');
   }
 
   /** Round tick values that cover all points and zero. */
@@ -428,7 +440,7 @@ class IrChart extends LitElement {
     }
     const color = (i: number) => `var(--s${slices[i].index < 0 ? 8 : i + 1})`;
     const share = (v: number) =>
-      new Intl.NumberFormat(this.language || undefined, { style: 'percent', maximumFractionDigits: 1 }).format(v / total);
+      this.localize(v / total, { style: 'percent', maximumFractionDigits: 1 });
     const r = 130;
     let angle = -Math.PI / 2;
     const at = (t: number) => `${r + r * Math.cos(t)} ${r + r * Math.sin(t)}`;
