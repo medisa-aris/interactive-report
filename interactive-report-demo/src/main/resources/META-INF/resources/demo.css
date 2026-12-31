@@ -1,0 +1,47 @@
+html {
+  color-scheme: light dark;
+}
+main {
+  display: block;
+  padding: 16px;
+}
+.demo-title {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.125rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.demo-choice {
+  width: 160px;
+  margin-inline-end: 8px;
+}
+.demo-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.demo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--vaadin-border-color-secondary, #ddd);
+  border-radius: 8px;
+}
+.demo-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+@media (max-width: 640px) {
+  main {
+    padding: 8px;
+  }
+  .demo-choice {
+    width: 104px;
+    margin-inline-end: 4px;
+  }
+}

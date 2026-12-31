@@ -21,7 +21,7 @@
     <vaadin.version>25.4.1</vaadin.version>
     <spring-boot.version>4.2.1</spring-boot.version>
     <poi.version>6.0.1</poi.version>
-    <openpdf.version>4.0.1</openpdf.version>
+    <openpdf.version>3.0.8</openpdf.version>
   </properties>
 
   <dependencyManagement>

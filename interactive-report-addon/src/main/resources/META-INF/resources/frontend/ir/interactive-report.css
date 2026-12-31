@@ -1,0 +1,468 @@
+/* Interactive Report. Uses the theme's own variables, so it follows Aura, Lumo, light and dark. */
+.interactive-report {
+  --ir-accent: var(--aura-accent-text-color, var(--lumo-primary-text-color, #1a62c4));
+  --ir-line: var(--vaadin-border-color-secondary, light-dark(#e2e2e2, #3a3a3a));
+  --ir-quiet: var(--vaadin-text-color-secondary, light-dark(#5c5c5c, #a8a8a8));
+  --ir-soft: var(--vaadin-background-container, light-dark(#f4f4f4, #262626));
+  --ir-card: var(--vaadin-background-color, light-dark(#fff, #191919));
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--ir-line);
+  border-radius: var(--vaadin-radius-m, 8px);
+  background: var(--ir-card);
+  overflow: hidden;
+}
+
+/* Search bar */
+.ir-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ir-line);
+}
+.ir-search {
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-width: 0;
+  gap: 2px;
+}
+.ir-search vaadin-text-field {
+  flex: 1;
+  min-width: 0;
+}
+.ir-toolbar-slot,
+.ir-views,
+.ir-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ir-toolbar-slot:empty,
+.ir-toolbar-end:empty {
+  display: none;
+}
+.ir-toolbar-slot vaadin-select {
+  width: 200px;
+}
+.ir-toolbar-end {
+  margin-inline-start: auto;
+}
+.ir-views [aria-pressed='true'],
+.ir-heading-tools [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ir-accent, #1a62c4) 16%, transparent);
+}
+.ir-select-group {
+  display: block;
+  padding: 6px 10px 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--vaadin-text-color-secondary, #666);
+}
+.ir-menu-icon {
+  width: 16px;
+  height: 16px;
+  margin-inline-end: 10px;
+  color: var(--vaadin-text-color-secondary, #666);
+}
+.ir-icon-button {
+  flex: none;
+}
+
+/* Filters and other settings */
+.ir-chips {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ir-line);
+}
+.ir-chips[hidden] {
+  display: none;
+}
+.ir-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.ir-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding-inline: 8px 2px;
+  border: 1px solid var(--ir-line);
+  border-radius: var(--vaadin-radius-s, 6px);
+  background: var(--ir-soft);
+  font-size: 0.875rem;
+}
+.ir-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ir-chip vaadin-button {
+  min-height: 0;
+  height: 26px;
+  padding: 0 4px;
+  color: inherit;
+  font-weight: 400;
+  font-size: inherit;
+}
+.ir-chip vaadin-button:hover {
+  text-decoration: underline;
+}
+.ir-chip-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ir-quiet);
+}
+.ir-chip-highlight .ir-chip-icon {
+  color: inherit;
+}
+
+/* Rows */
+.ir-view {
+  min-width: 0;
+}
+.ir-view > p {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--ir-quiet);
+}
+.ir-view > .ir-empty {
+  padding: 40px 14px;
+  text-align: center;
+}
+vaadin-grid.ir-grid {
+  border: 0;
+  border-radius: 0;
+}
+.ir-heading {
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 2px 0;
+  background: none;
+  color: var(--ir-accent);
+  font: inherit;
+  font-weight: 600;
+}
+.ir-heading vaadin-icon {
+  width: 12px;
+  height: 12px;
+}
+.ir-grid small {
+  color: var(--ir-quiet);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.ir-link {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ir-accent);
+  cursor: pointer;
+}
+.ir-link vaadin-icon {
+  width: 14px;
+  height: 14px;
+}
+.ir-link:focus-visible {
+  outline: 2px solid var(--ir-accent);
+}
+/* The heading of a control break is wider than its cell, so it may leave the cell. */
+.ir-grid vaadin-grid-cell-content:has(> .ir-break-label) {
+  overflow: visible;
+}
+.ir-break-label {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: 50%;
+  translate: 0 -50%;
+  z-index: 1;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ir-grid vaadin-grid-cell-content:has(> .ir-break-label:empty) {
+  overflow: hidden;
+}
+.ir-grid::part(ir-break) {
+  overflow: visible;
+  background: var(--ir-soft);
+}
+.ir-grid::part(ir-total) {
+  background: color-mix(in srgb, var(--ir-soft) 55%, var(--ir-card));
+  font-weight: 600;
+}
+.ir-total-text {
+  font-weight: 600;
+}
+.ir-pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ir-pagination {
+  justify-content: flex-end;
+  padding: 6px 12px;
+  border-top: 1px solid var(--ir-line);
+}
+.ir-pagination:empty {
+  display: none;
+}
+
+/* Column heading menu */
+.ir-heading-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ir-heading-menu > p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.ir-heading-tools {
+  display: flex;
+  gap: 4px;
+}
+.ir-heading-tools:empty {
+  display: none;
+}
+.ir-items {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow: auto;
+}
+.ir-items vaadin-button {
+  flex: none;
+  justify-content: flex-start;
+  min-height: 0;
+  height: 30px;
+  padding: 0 8px;
+  font-weight: 400;
+  color: inherit;
+}
+
+/* Other views */
+.ir-chart-view {
+  padding: 16px;
+}
+.ir-single-row-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ir-line);
+}
+.ir-single-row dl {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr;
+  margin: 0;
+  padding: 8px 14px 14px;
+}
+.ir-single-row dt,
+.ir-single-row dd {
+  margin: 0;
+  padding: 9px 24px 9px 0;
+  border-bottom: 1px solid var(--ir-line);
+  min-height: 1.4em;
+}
+.ir-single-row dt {
+  color: var(--ir-quiet);
+}
+.ir-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+  padding: 12px;
+}
+
+/* Dialogs */
+.ir-dialog,
+.ir-form,
+.ir-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ir-dialog p {
+  margin: 0;
+}
+.ir-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--vaadin-radius-s, 6px);
+  background: light-dark(#fdeaea, #43191b);
+  color: light-dark(#9c1420, #ffb9bd);
+}
+.ir-view > .ir-error {
+  margin: 12px;
+  color: light-dark(#9c1420, #ffb9bd);
+}
+.ir-push-start {
+  margin-inline-end: auto;
+}
+.ir-condition,
+.ir-values,
+.ir-highlight-head,
+.ir-highlight-colors,
+.ir-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.ir-condition > *,
+.ir-values > *,
+.ir-row > * {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.ir-values:empty {
+  display: none;
+}
+.ir-highlight-head > vaadin-integer-field {
+  width: 90px;
+}
+.ir-highlight-head > vaadin-text-field {
+  flex: 1 1 160px;
+}
+.ir-highlight-head > vaadin-select {
+  width: 120px;
+}
+.ir-highlight-head > vaadin-checkbox {
+  align-self: center;
+}
+.ir-color label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+.ir-color input {
+  width: 100px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--vaadin-border-color, #999);
+  border-radius: 6px;
+  background: none;
+}
+.ir-preview {
+  padding: 6px 18px;
+  border-radius: 6px;
+}
+.ir-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.ir-measure {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr auto auto;
+  gap: 8px;
+  align-items: end;
+}
+.ir-measure > * {
+  width: auto;
+  min-width: 0;
+}
+.ir-measure > vaadin-checkbox {
+  align-self: center;
+}
+.ir-shuttle {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.ir-shuttle-list > span,
+.ir-panel > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ir-shuttle-items {
+  height: 280px;
+  overflow: auto;
+  border: 1px solid var(--vaadin-border-color, #999);
+  border-radius: var(--vaadin-radius-s, 6px);
+}
+.ir-shuttle-buttons {
+  display: flex;
+  flex-direction: column;
+}
+.ir-expression {
+  font-family: ui-monospace, Consolas, monospace;
+}
+.ir-expression-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+.ir-panel .ir-items {
+  height: 160px;
+  border: 1px solid var(--vaadin-border-color-secondary, #ddd);
+  border-radius: var(--vaadin-radius-s, 6px);
+}
+.ir-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.ir-keypad vaadin-button {
+  min-width: 0;
+  min-height: 0;
+  height: 28px;
+  padding: 0;
+}
+.ir-help h3 {
+  margin: 0 0 2px;
+  font-size: 1rem;
+}
+.ir-help p {
+  margin: 0 0 14px;
+}
+.ir-subscriptions {
+  display: flex;
+  flex-direction: column;
+}
+.ir-subscription {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+@media (max-width: 640px) {
+  .ir-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .ir-measure {
+    grid-template-columns: 1fr 1fr;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--vaadin-border-color-secondary, #ddd);
+  }
+  .ir-shuttle {
+    grid-template-columns: 1fr auto;
+  }
+  .ir-shuttle-items {
+    height: 170px;
+  }
+}

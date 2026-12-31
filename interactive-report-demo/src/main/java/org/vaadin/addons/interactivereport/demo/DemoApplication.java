@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 @EnableScheduling
 @StyleSheet(Aura.STYLESHEET)
+@StyleSheet("demo.css")
 public class DemoApplication implements AppShellConfigurator {
 
     public static void main(String[] args) {
