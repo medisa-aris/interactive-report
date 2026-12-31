@@ -21,7 +21,7 @@ class IrChart extends LitElement {
     labelTitle: {},
     valueTitle: {},
     otherText: {},
-    lang: {},
+    language: {},
     _width: { state: true },
     _active: { state: true },
   };
@@ -32,6 +32,7 @@ class IrChart extends LitElement {
   declare labelTitle: string;
   declare valueTitle: string;
   declare otherText: string;
+  declare language: string;
   declare _width: number;
   declare _active: number;
 
@@ -47,6 +48,7 @@ class IrChart extends LitElement {
     this.labelTitle = '';
     this.valueTitle = '';
     this.otherText = 'Other';
+    this.language = '';
     this._width = 0;
     this._active = -1;
   }
@@ -199,7 +201,7 @@ class IrChart extends LitElement {
   }
 
   private format(value: number, compact = false): string {
-    return new Intl.NumberFormat(this.lang || undefined, {
+    return new Intl.NumberFormat(this.language || undefined, {
       maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1,
       notation: compact && Math.abs(value) >= 10_000 ? 'compact' : 'standard',
     }).format(value);
@@ -426,7 +428,7 @@ class IrChart extends LitElement {
     }
     const color = (i: number) => `var(--s${slices[i].index < 0 ? 8 : i + 1})`;
     const share = (v: number) =>
-      new Intl.NumberFormat(this.lang || undefined, { style: 'percent', maximumFractionDigits: 1 }).format(v / total);
+      new Intl.NumberFormat(this.language || undefined, { style: 'percent', maximumFractionDigits: 1 }).format(v / total);
     const r = 130;
     let angle = -Math.PI / 2;
     const at = (t: number) => `${r + r * Math.cos(t)} ${r + r * Math.sin(t)}`;

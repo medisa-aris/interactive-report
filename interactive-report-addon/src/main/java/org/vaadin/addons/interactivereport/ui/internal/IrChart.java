@@ -25,7 +25,7 @@ public class IrChart extends Component {
         getElement().setProperty("valueTitle", spec.valueTitle() != null ? spec.valueTitle()
                 : ctx.messages().measure(spec.function(), spec.value() == null ? null : ctx.label(spec.value())));
         getElement().setProperty("otherText", ctx.t("chart.other"));
-        getElement().setProperty("lang", ctx.messages().locale().toLanguageTag());
+        getElement().setProperty("language", ctx.messages().locale().toLanguageTag());
         getElement().setPropertyList("points",
                 data.points().stream().map(p -> new Item(p.label(), p.value())).toList());
         getElement().addEventListener("point-click", e -> {
