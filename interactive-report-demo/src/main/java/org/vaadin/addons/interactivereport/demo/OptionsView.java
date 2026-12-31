@@ -1,13 +1,12 @@
 package org.vaadin.addons.interactivereport.demo;
 
-import com.vaadin.flow.component.checkbox.CheckboxGroup;
 import com.vaadin.flow.component.checkbox.Checkbox;
+import com.vaadin.flow.component.combobox.MultiSelectComboBox;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Main;
 import com.vaadin.flow.component.select.Select;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
-import java.util.EnumSet;
 import java.util.Set;
 import org.vaadin.addons.interactivereport.model.ReportState;
 import org.vaadin.addons.interactivereport.store.ReportStore;
@@ -21,7 +20,7 @@ import org.vaadin.addons.interactivereport.ui.PaginationType;
 public class OptionsView extends Main {
     private final transient TaskRepository tasks;
     private final transient ReportStore store;
-    private final CheckboxGroup<Feature> features = new CheckboxGroup<>("Features");
+    private final MultiSelectComboBox<Feature> off = new MultiSelectComboBox<>("Switched off");
     private final Select<PaginationType> pagination = new Select<>();
     private final Checkbox link = new Checkbox("Link column", true);
     private final Div place = new Div();
@@ -30,17 +29,18 @@ public class OptionsView extends Main {
     public OptionsView(TaskRepository tasks, ReportStore store) {
         this.tasks = tasks;
         this.store = store;
-        features.setItems(Feature.values());
-        features.setItemLabelGenerator(OptionsView::text);
-        features.setValue(EnumSet.allOf(Feature.class));
+        off.setItems(Feature.values());
+        off.setItemLabelGenerator(OptionsView::text);
+        off.setValue(Set.of(Feature.ROWS_PER_PAGE_SELECTOR, Feature.SUBSCRIPTION));
+        off.setPlaceholder("Everything is on");
         pagination.setLabel("Pagination");
         pagination.setItems(PaginationType.values());
         pagination.setItemLabelGenerator(OptionsView::text);
         pagination.setValue(PaginationType.SCROLL);
-        features.addValueChangeListener(e -> build());
+        off.addValueChangeListener(e -> build());
         pagination.addValueChangeListener(e -> build());
         link.addValueChangeListener(e -> build());
-        Div choices = new Div(pagination, link, features);
+        Div choices = new Div(pagination, link, off);
         choices.addClassName("demo-options");
         add(choices, place);
         build();
@@ -56,9 +56,7 @@ public class OptionsView extends Main {
         ReportState before = report == null ? null : report.getState();
         report = new InteractiveReport(DemoReports.tasks(tasks)).setReportStore(store, DemoReports.user())
                 .setPagination(pagination.getValue()).setRowLinkVisible(link.getValue());
-        Set<Feature> off = EnumSet.allOf(Feature.class);
-        off.removeAll(features.getValue());
-        report.enable(features.getValue().toArray(Feature[]::new)).disable(off.toArray(Feature[]::new));
+        report.enable(Feature.values()).disable(off.getValue().toArray(Feature[]::new));
         if (before != null) {
             report.setState(before);
         }

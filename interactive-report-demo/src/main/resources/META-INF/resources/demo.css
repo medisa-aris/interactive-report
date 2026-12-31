@@ -45,3 +45,6 @@ main {
     margin-inline-end: 4px;
   }
 }
+.demo-options vaadin-multi-select-combo-box {
+  flex: 1 1 260px;
+}

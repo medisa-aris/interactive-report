@@ -249,7 +249,6 @@ public class ReportToolbar extends Composite<Div> {
         ReportState s = ctx.state();
         boolean report = s.view() == ViewMode.REPORT || s.view() == ViewMode.DETAIL;
         MenuItem root = menu.addItem(ctx.t("actions"));
-        root.add(new Icon(VaadinIcon.CHEVRON_DOWN_SMALL));
         SubMenu m = root.getSubMenu();
         item(m, report && ctx.has(Feature.COLUMNS), VaadinIcon.GRID_V, "menu.columns",
                 () -> new ColumnsDialog(ctx).open());

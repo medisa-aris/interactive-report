@@ -303,7 +303,6 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
             paginationBar.clear();
             return;
         }
-        chips.setVisible(true);
         ViewMode mode = state.view();
         if (mode == ViewMode.CHART && state.chart() != null) {
             replaceView(new ChartView(context));

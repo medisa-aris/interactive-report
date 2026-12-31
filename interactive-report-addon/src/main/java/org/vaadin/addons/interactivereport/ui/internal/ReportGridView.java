@@ -106,6 +106,8 @@ public class ReportGridView extends Composite<Div> {
         grid.setAllRowsVisible(natural);
         grid.setHeight(natural ? null : "70vh");
         grid.setItems(lines);
+        // Other values, and totals above all, may need more room than the page before.
+        grid.recalculateColumnWidths();
     }
 
     /** Shows all rows in one list that loads more while scrolling. */
@@ -190,7 +192,7 @@ public class ReportGridView extends Composite<Div> {
         if (options.linkVisible) {
             addLinkColumn();
         }
-        boolean first = !options.linkVisible;
+        boolean first = true;
         for (ColumnInfo c : structure.columns()) {
             addColumn(c, first);
             first = false;
@@ -220,13 +222,15 @@ public class ReportGridView extends Composite<Div> {
                   ? item.h
                     ? html`<a class="ir-link" href=${item.h} aria-label=${item.a}><vaadin-icon icon="vaadin:edit"></vaadin-icon></a>`
                     : html`<button class="ir-link" @click=${open} aria-label=${item.a}><vaadin-icon icon="vaadin:edit"></vaadin-icon></button>`
-                  : html`<span class="ir-break-label">${item.t}</span>`}
+                  : html`<span class=${item.c}>${item.t}</span>`}
                 """)
                 .withProperty("k", r -> r instanceof GridRow.Data ? "d" : "b")
                 .withProperty("h", r -> r instanceof GridRow.Data d && options.href != null
                         ? options.href.apply(d.row()) : null)
                 .withProperty("a", r -> ctx.t("row.open"))
-                .withProperty("t", r -> r instanceof GridRow.Break b ? b.label() : "")
+                .withProperty("t", r -> r instanceof GridRow.Total t && !startsWithValue(t) ? t.function()
+                        : r instanceof GridRow.Break b ? b.label() : "")
+                .withProperty("c", r -> r instanceof GridRow.Total ? "ir-break-label ir-function" : "ir-break-label")
                 .withFunction("open", r -> {
                     if (r instanceof GridRow.Data d) {
                         options.onLink.accept(d.row(), d.index());
@@ -239,8 +243,8 @@ public class ReportGridView extends Composite<Div> {
     private void addColumn(ColumnInfo c, boolean first) {
         Function<ReportRow, Component> custom = options.renderers.get(c.id());
         Column<GridRow> column = custom == null ? grid.addColumn(LitRenderer.<GridRow>of(CELL)
-                .withProperty("c", r -> r instanceof GridRow.Break && first ? "ir-break-label" : "")
-                .withProperty("p", r -> r instanceof GridRow.Total t && t.values().containsKey(c.id())
+                .withProperty("c", r -> first ? labelClass(r) : "")
+                .withProperty("p", r -> first && r instanceof GridRow.Total t && startsWithValue(t)
                         ? t.function() + " " : "")
                 .withProperty("t", r -> text(r, c, first)))
                 : grid.addColumn(new ComponentRenderer<Component, GridRow>(r -> {
@@ -248,8 +252,8 @@ public class ReportGridView extends Composite<Div> {
                         return custom.apply(d.row());
                     }
                     Span span = new Span(text(r, c, first));
-                    if (r instanceof GridRow.Break) {
-                        span.addClassName("ir-break-label");
+                    if (first && !labelClass(r).isEmpty()) {
+                        span.setClassName(labelClass(r));
                     }
                     return span;
                 }));
@@ -268,12 +272,25 @@ public class ReportGridView extends Composite<Div> {
                 .map(h -> "hl-" + h.id()).orElse(null) : null);
     }
 
+    /** Whether the first column has a total of its own, so that the name of the function must share its cell. */
+    private boolean startsWithValue(GridRow.Total t) {
+        return t.values().containsKey(structure.columns().getFirst().id());
+    }
+
+    /** Without a link column, headings and function names start in the first column. */
+    private String labelClass(GridRow row) {
+        return options.linkVisible || row instanceof GridRow.Data ? ""
+                : row instanceof GridRow.Total t ? startsWithValue(t) ? "" : "ir-break-label ir-function"
+                : "ir-break-label";
+    }
+
     private String text(GridRow row, ColumnInfo c, boolean first) {
         return switch (row) {
             case GridRow.Data d -> c.type() == ColumnType.BOOLEAN && d.row().get(c.id()) != null
                     ? ctx.t("value." + d.row().get(c.id())) : formatter.format(d.row().get(c.id()), c.format());
-            case GridRow.Break b -> first ? b.label() : "";
-            case GridRow.Total t -> t.values().getOrDefault(c.id(), "");
+            case GridRow.Break b -> first && !options.linkVisible ? b.label() : "";
+            case GridRow.Total t -> t.values().getOrDefault(c.id(),
+                    first && !options.linkVisible ? t.function() : "");
         };
     }
 

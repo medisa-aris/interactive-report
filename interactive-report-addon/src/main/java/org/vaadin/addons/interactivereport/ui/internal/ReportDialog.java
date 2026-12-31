@@ -12,6 +12,7 @@ import org.vaadin.addons.interactivereport.engine.ReportException;
 abstract class ReportDialog extends Dialog {
     protected final transient ReportContext ctx;
     protected final Button applyButton;
+    protected final Button cancelButton;
     private final Div error = new Div();
     private final Div content = Ui.div("ir-dialog");
 
@@ -20,19 +21,19 @@ abstract class ReportDialog extends Dialog {
         setHeaderTitle(ctx.t(titleKey));
         setDraggable(true);
         setResizable(true);
-        getHeader().add(Ui.iconButton(VaadinIcon.CLOSE_SMALL, ctx.t("cancel"), this::close));
+        getHeader().add(Ui.iconButton(VaadinIcon.CLOSE_SMALL, ctx.t("close"), this::close));
         error.addClassName("ir-error");
         error.getElement().setAttribute("role", "alert");
         error.setVisible(false);
         super.add(content, error);
-        Button cancel = new Button(ctx.t("cancel"), e -> close());
-        cancel.addThemeVariants(ButtonVariant.TERTIARY);
+        cancelButton = new Button(ctx.t("cancel"), e -> close());
+        cancelButton.addThemeVariants(ButtonVariant.TERTIARY);
         applyButton = new Button(ctx.t("apply"), e -> attempt(() -> {
             apply();
             close();
         }));
         applyButton.addThemeVariants(ButtonVariant.PRIMARY);
-        getFooter().add(cancel, applyButton);
+        getFooter().add(cancelButton, applyButton);
     }
 
     /** Applies the input. Throw a {@link ReportException} to keep the dialog open. */

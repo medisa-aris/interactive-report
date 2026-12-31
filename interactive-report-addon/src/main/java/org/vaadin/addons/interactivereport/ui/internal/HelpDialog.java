@@ -16,6 +16,7 @@ public class HelpDialog extends ReportDialog {
         content(text);
         setWidth("560px");
         applyButton.setVisible(false);
+        cancelButton.setText(ctx.t("close"));
     }
 
     @Override
