@@ -38,7 +38,8 @@ public class DemoReports {
     }
 
     static ReportDefinition orders(DataSource dataSource) {
-        ReportDefinition d = new ReportDefinition("orders", "Orders", SqlReportSource.of(dataSource, OrderDatabase.SQL))
+        ReportDefinition d = new ReportDefinition("orders", "Orders",
+                SqlReportSource.table(dataSource, "orders", OrderDatabase.COLUMNS).flashback(OrderDatabase.FLASHBACK))
                 .rowKey("order_id");
         d.column("order_id").label("Order").format("0");
         d.column("unit_price").format("#,##0.00");

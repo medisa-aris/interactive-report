@@ -53,15 +53,19 @@ public class PaginationBar extends Composite<Div> {
         }
     }
 
-    /** "1 2 3 4 5" around the current page, with first, previous, next and last. */
-    public void showPages(long offset, int rows, long total) {
+    /**
+     * "1 2 3 4 5" around the current page, with first, previous, next and last.
+     *
+     * @param total number of rows, or -1 when it is not known yet
+     */
+    public void showPages(long offset, int rows, boolean hasNext, long total) {
         clear();
         if (rows == 0) {
             return;
         }
         int size = ctx.state().rowsPerPage();
         long page = offset / size;
-        long last = Math.max(0, (total - 1) / size);
+        long last = Math.max(0, (total < 0 ? offset + rows - (hasNext ? 0 : 1) : total - 1) / size);
         Button[] moves = {
             Ui.iconButton(VaadinIcon.ANGLE_DOUBLE_LEFT, ctx.t("page.first"), () -> go.accept(0)),
             Ui.iconButton(VaadinIcon.ANGLE_LEFT, ctx.t("page.previous"), () -> go.accept((page - 1) * size)),
@@ -70,7 +74,7 @@ public class PaginationBar extends Composite<Div> {
         moves[0].setEnabled(page > 0);
         moves[1].setEnabled(page > 0);
         moves[2].setEnabled(page < last);
-        moves[3].setEnabled(page < last);
+        moves[3].setEnabled(total >= 0 && page < last);
         getContent().add(moves[0], moves[1]);
         long from = Math.max(0, Math.min(page - 2, last - 4));
         for (long p = from; p <= Math.min(last, from + 4); p++) {
@@ -83,6 +87,7 @@ public class PaginationBar extends Composite<Div> {
             }
             getContent().add(b);
         }
-        getContent().add(moves[2], moves[3], new Span(ctx.t("page.rangeOf", offset + 1, offset + rows, total)));
+        getContent().add(moves[2], moves[3], new Span(total < 0 ? ctx.t("page.range", offset + 1, offset + rows)
+                : ctx.t("page.rangeOf", offset + 1, offset + rows, total)));
     }
 }

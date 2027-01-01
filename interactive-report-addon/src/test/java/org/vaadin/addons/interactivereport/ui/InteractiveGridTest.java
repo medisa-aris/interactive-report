@@ -204,6 +204,10 @@ class InteractiveGridTest extends BrowserlessTest {
     void aGridWithoutWriterIsReadOnly() {
         grid = new InteractiveGrid(TaskData.sql());
         show();
+        // The rows come first and their number follows, because counting can take a while.
+        assertTrue(shows("1 - 15"));
+        assertFalse(shows("of 200"));
+        grid.showTotal.run();
         assertTrue(shows("1 - 15 of 200"));
         assertThrows(IllegalStateException.class, grid::addRow);
         assertTrue(find(Dialog.class).all().isEmpty());

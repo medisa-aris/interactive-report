@@ -24,6 +24,9 @@ public class MainLayout extends AppLayout {
         SideNav nav = new SideNav();
         nav.addItem(new SideNavItem("Tasks (Java)", TaskReportView.class, VaadinIcon.TASKS.create()),
                 new SideNavItem("Orders (SQL)", OrderReportView.class, VaadinIcon.DATABASE.create()),
+                new SideNavItem("Order grid (SQL)", OrderGridView.class, VaadinIcon.TABLE.create()),
+                new SideNavItem("Task grid (Java)", TaskGridView.class, VaadinIcon.EDIT.create()),
+                new SideNavItem("Smart filters", SmartFilterView.class, VaadinIcon.FILTER.create()),
                 new SideNavItem("Developer options", OptionsView.class, VaadinIcon.COGS.create()),
                 new SideNavItem("Outbox", OutboxView.class, VaadinIcon.ENVELOPE.create()));
         addToDrawer(nav);

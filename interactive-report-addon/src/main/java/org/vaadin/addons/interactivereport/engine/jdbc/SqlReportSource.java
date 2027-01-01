@@ -10,11 +10,15 @@ import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -40,6 +44,8 @@ import org.vaadin.addons.interactivereport.model.Sort;
  * select id, status from orders_history where valid_from <= :as_of and valid_to > :as_of   -- any database
  * select id, status from orders as of timestamp :as_of                                     -- Oracle
  * }</pre>
+ *
+ * <p>For a large table use {@link #table}, which lets the database use its indexes for sorting and filtering.
  */
 public final class SqlReportSource implements ReportDataSource {
     private static final Logger LOG = LoggerFactory.getLogger(SqlReportSource.class);
@@ -50,29 +56,41 @@ public final class SqlReportSource implements ReportDataSource {
 
     private final DataSource dataSource;
     private final SqlDialect dialect;
-    private final String sql;
-    private final List<String> paramNames = new ArrayList<>();
     private final Map<String, Object> paramValues;
+    private final Source current;
+    /** Where to read the data of the past; the same as current, or null when that is not possible. */
+    private Source past;
     private boolean parallel = true;
-    /** Column id to the quoted name in the query. */
-    private final Map<String, String> names = new LinkedHashMap<>();
     private final Map<String, ColumnType> types = new LinkedHashMap<>();
+    private final Set<String> notNull = new HashSet<>();
 
-    private SqlReportSource(DataSource dataSource, String sql, Map<String, ?> params, SqlDialect dialect) {
+    /**
+     * What to read from.
+     *
+     * @param from    the text after "from"
+     * @param params  names of the parameters in it
+     * @param columns column id to the SQL that gives its value
+     */
+    private record Source(String from, List<String> params, Map<String, String> columns) {
+    }
+
+    private SqlReportSource(DataSource dataSource, Map<String, ?> params) {
         this.dataSource = dataSource;
         this.paramValues = new HashMap<>(params);
-        this.sql = parseParameters(sql.strip().replaceAll(";$", ""));
-        for (String name : paramNames) {
-            if (!name.equals(AS_OF) && !paramValues.containsKey(name)) {
-                throw new IllegalArgumentException("No value for parameter :" + name);
-            }
-        }
         try (Connection c = dataSource.getConnection()) {
-            this.dialect = dialect != null ? dialect : SqlDialect.detect(c);
-            describe(c);
+            dialect = SqlDialect.detect(c);
         } catch (SQLException e) {
-            throw new IllegalArgumentException("The report query cannot be used: " + e.getMessage(), e);
+            throw new IllegalArgumentException("The database cannot be used: " + e.getMessage(), e);
         }
+        current = null;
+    }
+
+    private SqlReportSource(SqlReportSource base, Source source) {
+        this.dataSource = base.dataSource;
+        this.dialect = base.dialect;
+        this.paramValues = base.paramValues;
+        this.current = base.describe(source, types, notNull);
+        this.past = current.params().contains(AS_OF) ? current : null;
     }
 
     public static SqlReportSource of(DataSource dataSource, String sql) {
@@ -81,11 +99,69 @@ public final class SqlReportSource implements ReportDataSource {
 
     /** @param params values for the named parameters in the query */
     public static SqlReportSource of(DataSource dataSource, String sql, Map<String, ?> params) {
-        return new SqlReportSource(dataSource, sql, params, null);
+        SqlReportSource base = new SqlReportSource(dataSource, params);
+        return new SqlReportSource(base, base.query(sql));
+    }
+
+    /**
+     * Reads a table directly. The database can then use its indexes for the order of the rows, which on a large table
+     * makes a page appear at once instead of after seconds.
+     *
+     * <pre>{@code
+     * SqlReportSource.table(dataSource, "orders", "id", "customer", "quantity * unit_price as total")
+     * }</pre>
+     *
+     * @param table   a table, or a join such as {@code orders o join customer c on c.id = o.customer_id}
+     * @param columns names of columns, or expressions followed by {@code as} and a name
+     */
+    public static SqlReportSource table(DataSource dataSource, String table, String... columns) {
+        Map<String, String> byId = new LinkedHashMap<>();
+        for (String column : columns) {
+            Matcher named = Pattern.compile("(?is)(.+)\\s+as\\s+(\\w+)").matcher(column.strip());
+            String value = named.matches() ? named.group(1).strip() : column.strip();
+            String id = named.matches() ? named.group(2) : value.substring(value.lastIndexOf('.') + 1);
+            if (!id.matches("\\w+")) {
+                throw new IllegalArgumentException("Give '" + column + "' a name: … as name");
+            }
+            if (byId.put(id.toLowerCase(Locale.ROOT), value.matches("[\\w.]+") ? value : "(" + value + ")") != null) {
+                throw new IllegalArgumentException("Duplicate column " + id);
+            }
+        }
+        if (byId.isEmpty()) {
+            throw new IllegalArgumentException("Name the columns of " + table);
+        }
+        return new SqlReportSource(new SqlReportSource(dataSource, Map.of()), new Source(table, List.of(), byId));
+    }
+
+    /**
+     * Adds flashback with a query of its own, so that looking at the current data stays fast.
+     *
+     * @param sql a query with the same columns and the parameter {@code :as_of}
+     */
+    public SqlReportSource flashback(String sql) {
+        Map<String, ColumnType> found = new LinkedHashMap<>();
+        Source source = describe(query(sql), found, new HashSet<>());
+        if (!source.params().contains(AS_OF) || !found.equals(types)) {
+            throw new IllegalArgumentException("The flashback query needs the parameter :as_of and the columns "
+                    + types + ", but has " + found);
+        }
+        past = source;
+        return this;
+    }
+
+    private Source query(String sql) {
+        List<String> params = new ArrayList<>();
+        String text = parseParameters(sql.strip().replaceAll(";$", ""), params);
+        for (String name : params) {
+            if (!name.equals(AS_OF) && !paramValues.containsKey(name)) {
+                throw new IllegalArgumentException("No value for parameter :" + name);
+            }
+        }
+        return new Source("(" + text + "\n) t", params, null);
     }
 
     /** Replaces :name by ? outside quotes and comments. */
-    private String parseParameters(String text) {
+    private static String parseParameters(String text, List<String> paramNames) {
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < text.length()) {
@@ -118,24 +194,38 @@ public final class SqlReportSource implements ReportDataSource {
         return at < 0 ? text.length() : at + token.length();
     }
 
-    private void describe(Connection c) throws SQLException {
-        try (PreparedStatement s = c.prepareStatement("select * from (" + sql + "\n) src where 1 = 0")) {
-            bind(s, sourceParams(null));
+    /** Finds the types of the columns, and for a query also their names. */
+    private Source describe(Source source, Map<String, ColumnType> types, Set<String> notNull) {
+        Map<String, String> columns = new LinkedHashMap<>();
+        String list = source.columns() == null ? "t.*" : String.join(", ", source.columns().values());
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement s = c.prepareStatement("select " + list + " from " + source.from()
+                        + " where 1 = 0")) {
+            bind(s, params(source, null));
             try (ResultSet rs = s.executeQuery()) {
                 ResultSetMetaData meta = rs.getMetaData();
+                List<String> ids = source.columns() == null ? null : List.copyOf(source.columns().keySet());
                 for (int i = 1; i <= meta.getColumnCount(); i++) {
                     String label = meta.getColumnLabel(i);
-                    String id = label.toLowerCase(Locale.ROOT);
-                    if (names.put(id, '"' + label.replace("\"", "\"\"") + '"') != null) {
+                    String id = ids != null ? ids.get(i - 1) : label.toLowerCase(Locale.ROOT);
+                    String value = ids != null ? source.columns().get(id)
+                            : "t.\"" + label.replace("\"", "\"\"") + '"';
+                    if (columns.put(id, value) != null) {
                         throw new SQLException("Duplicate column " + label);
                     }
                     types.put(id, type(meta, i));
+                    if (meta.isNullable(i) == ResultSetMetaData.columnNoNulls) {
+                        notNull.add(id);
+                    }
                 }
             }
+        } catch (SQLException e) {
+            throw new IllegalArgumentException("The report query cannot be used: " + e.getMessage(), e);
         }
+        return new Source(source.from(), source.params(), columns);
     }
 
-    private ColumnType type(ResultSetMetaData meta, int i) throws SQLException {
+    private static ColumnType type(ResultSetMetaData meta, int i) throws SQLException {
         return switch (meta.getColumnType(i)) {
             case Types.DATE -> ColumnType.DATE;
             // An Oracle DATE has a time part and is reported as a timestamp.
@@ -168,40 +258,71 @@ public final class SqlReportSource implements ReportDataSource {
 
     @Override
     public boolean supportsFlashback() {
-        return paramNames.contains(AS_OF);
+        return past != null;
     }
 
-    private List<Object> sourceParams(Instant asOf) {
+    private List<Object> params(Source source, Instant asOf) {
         List<Object> result = new ArrayList<>();
-        for (String name : paramNames) {
+        for (String name : source.params()) {
             result.add(name.equals(AS_OF) ? Timestamp.from(asOf == null ? Instant.now() : asOf)
                     : paramValues.get(name));
         }
         return result;
     }
 
+    private Source source(ReportQuery query) {
+        return query.asOf() != null && past != null ? past : current;
+    }
+
+    /**
+     * H2 cannot look into a nested query: it would read all rows before it sorts or groups. So computed columns are
+     * written out where they are used. Oracle merges nested queries itself, and needs them, because it does not accept
+     * bind parameters in both the select list and the group by clause.
+     */
+    private boolean nested(ReportQuery query) {
+        return dialect != SqlDialect.H2 && !query.computed().isEmpty();
+    }
+
     private SqlRenderer renderer(ReportQuery query) {
-        return new SqlRenderer(dialect, id -> {
-            String name = names.get(id);
-            if (name == null && query.computed().containsKey(id) && id.matches("\\w+")) {
-                name = '"' + id + '"';
-            }
-            if (name == null) {
+        Map<String, String> columns = source(query).columns();
+        return new SqlRenderer(dialect, (r, id) -> {
+            if (nested(query) && (columns.containsKey(id) || query.computed().containsKey(id))) {
+                r.raw("t.").raw(alias(id));
+            } else if (columns.containsKey(id)) {
+                r.raw(columns.get(id));
+            } else if (query.computed().containsKey(id)) {
+                r.expr(query.computed().get(id));
+            } else {
                 throw new ReportException("Unknown column " + id);
             }
-            return "t." + name;
         });
     }
 
-    /** Appends: from (source with computed columns) t where … */
+    private static String alias(String id) {
+        return '"' + id.replace("\"", "\"\"") + '"';
+    }
+
+    /** Appends: from … where … */
     private SqlRenderer from(SqlRenderer r, ReportQuery query) {
-        r.raw(" from (select t.*");
-        for (Map.Entry<String, Expr> e : query.computed().entrySet()) {
-            r.raw(", ").expr(e.getValue()).raw(" as \"" + e.getKey() + '"');
+        Source source = source(query);
+        r.raw(" from ");
+        if (nested(query)) {
+            SqlRenderer inner = new SqlRenderer(dialect, (x, id) -> x.raw(source.columns().get(id)));
+            inner.raw("(select ");
+            String separator = "";
+            for (Map.Entry<String, String> c : source.columns().entrySet()) {
+                inner.raw(separator + c.getValue() + " as " + alias(c.getKey()));
+                separator = ", ";
+            }
+            query.computed().forEach((id, e) -> inner.raw(", ").expr(e).raw(" as " + alias(id)));
+            inner.raw(" from " + source.from());
+            params(source, query.asOf()).forEach(inner::param);
+            r.raw(inner.raw(") t").sql());
+            inner.params().forEach(r::param);
+        } else {
+            r.raw(source.from());
+            params(source, query.asOf()).forEach(r::param);
         }
-        r.raw(" from (" + sql + "\n) t");
-        sourceParams(query.asOf()).forEach(r::param);
-        r.raw(") t");
         if (query.where() != null) {
             r.raw(" where ").expr(query.where());
         }
@@ -209,11 +330,23 @@ public final class SqlReportSource implements ReportDataSource {
     }
 
     private SqlRenderer select(ReportQuery query, long offset, long limit) {
-        SqlRenderer r = from(renderer(query).raw("select t.*"), query);
+        List<String> ids = Stream.concat(types.keySet().stream(), query.computed().keySet().stream()).toList();
+        SqlRenderer r = renderer(query).raw("select ");
+        for (int i = 0; i < ids.size(); i++) {
+            r.raw(i == 0 ? "" : ", ").column(ids.get(i)).raw(" as " + alias(ids.get(i)));
+        }
+        from(r, query);
         for (int i = 0; i < query.sorts().size(); i++) {
             Sort s = query.sorts().get(i);
-            r.raw(i == 0 ? " order by " : ", ").column(s.column()).raw(s.descending() ? " desc" : " asc")
-                    .raw(s.nullsFirst() ? " nulls first" : " nulls last");
+            int position = ids.indexOf(s.column()) + 1;
+            if (position == 0) {
+                throw new ReportException("Unknown column " + s.column());
+            }
+            r.raw((i == 0 ? " order by " : ", ") + position + (s.descending() ? " desc" : " asc"));
+            // An index has no place for "nulls last", so leave it out where it makes no difference.
+            if (!notNull.contains(s.column())) {
+                r.raw(s.nullsFirst() ? " nulls first" : " nulls last");
+            }
         }
         return r.raw(" offset ? rows fetch next ? rows only").param(offset).param(limit);
     }
@@ -226,11 +359,11 @@ public final class SqlReportSource implements ReportDataSource {
     private SqlReportSource(SqlReportSource other, SqlDialect dialect) {
         this.dataSource = other.dataSource;
         this.dialect = dialect;
-        this.sql = other.sql;
-        this.paramNames.addAll(other.paramNames);
         this.paramValues = other.paramValues;
-        this.names.putAll(other.names);
+        this.current = other.current;
+        this.past = other.past;
         this.types.putAll(other.types);
+        this.notNull.addAll(other.notNull);
     }
 
     @Override
@@ -285,8 +418,8 @@ public final class SqlReportSource implements ReportDataSource {
     public List<Object[]> group(ReportQuery query, List<String> keys, List<Measurement> measures, int limit) {
         SqlRenderer r = renderer(query).raw("select ");
         String separator = "";
-        for (String key : keys) {
-            r.raw(separator).column(key);
+        for (int i = 0; i < keys.size(); i++) {
+            r.raw(separator).column(keys.get(i)).raw(" as " + key(i));
             separator = ", ";
         }
         for (Measurement m : measures) {
@@ -297,13 +430,9 @@ public final class SqlReportSource implements ReportDataSource {
             throw new IllegalArgumentException("Nothing to select");
         }
         from(r, query);
-        if (!keys.isEmpty()) {
-            for (int i = 0; i < keys.size(); i++) {
-                r.raw(i == 0 ? " group by " : ", ").column(keys.get(i));
-            }
-            for (int i = 0; i < keys.size(); i++) {
-                r.raw(i == 0 ? " order by " : ", ").column(keys.get(i)).raw(" asc nulls last");
-            }
+        groupBy(r, keys);
+        for (int i = 0; i < keys.size(); i++) {
+            r.raw((i == 0 ? " order by " : ", ") + (i + 1) + " asc nulls last");
         }
         r.raw(" fetch first ? rows only").param(limit);
         List<Object[]> result = new ArrayList<>();
@@ -322,9 +451,9 @@ public final class SqlReportSource implements ReportDataSource {
 
     @Override
     public List<Object[]> topValues(ReportQuery query, String column, int limit) {
-        SqlRenderer r = from(renderer(query).raw("select ").column(column).raw(", count(*)"), query)
-                .raw(" group by ").column(column).raw(" order by 2 desc, 1 asc nulls last fetch first ? rows only")
-                .param(limit);
+        SqlRenderer r = from(renderer(query).raw("select ").column(column).raw(" as " + key(0) + ", count(*)"), query);
+        groupBy(r, List.of(column));
+        r.raw(" order by 2 desc, 1 asc nulls last fetch first ? rows only").param(limit);
         List<Object[]> result = new ArrayList<>();
         execute(r, rs -> {
             while (rs.next()) {
@@ -332,6 +461,22 @@ public final class SqlReportSource implements ReportDataSource {
             }
         });
         return result;
+    }
+
+    private static String key(int i) {
+        return "\"ir key " + i + '"';
+    }
+
+    /** H2 groups by the name of an expression, which avoids repeating its parameters; Oracle needs the column. */
+    private void groupBy(SqlRenderer r, List<String> keys) {
+        for (int i = 0; i < keys.size(); i++) {
+            r.raw(i == 0 ? " group by " : ", ");
+            if (dialect == SqlDialect.H2) {
+                r.raw(key(i));
+            } else {
+                r.column(keys.get(i));
+            }
+        }
     }
 
     private void aggregate(SqlRenderer r, Measurement m) {

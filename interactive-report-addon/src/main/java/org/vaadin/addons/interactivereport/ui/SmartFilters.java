@@ -28,14 +28,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.vaadin.addons.interactivereport.engine.Parallel;
 import org.vaadin.addons.interactivereport.engine.ReportDefinition;
 import org.vaadin.addons.interactivereport.engine.ReportException;
 import org.vaadin.addons.interactivereport.engine.Restriction;
 import org.vaadin.addons.interactivereport.engine.SmartFilterEngine;
-import org.vaadin.addons.interactivereport.engine.SmartFilterEngine.Choice;
 import org.vaadin.addons.interactivereport.engine.ValueFormatter;
 import org.vaadin.addons.interactivereport.filter.FilterOption;
 import org.vaadin.addons.interactivereport.filter.SmartFilter;
@@ -152,6 +149,9 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
     /** Applies the filters to a report or grid, on top of the filters set there. */
     public SmartFilters connect(InteractiveReport report) {
         report.setRestrictions(getRestrictions());
+        if (report instanceof InteractiveGrid grid) {
+            grid.addSaveListener(changes -> refresh());
+        }
         return addChangeListener(report::setRestrictions);
     }
 
@@ -178,6 +178,11 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
 
     /** Counts again after the data changed. */
     public void refresh() {
+        engine.dataChanged();
+        update();
+    }
+
+    private void update() {
         lastText = null;
         if (messages != null) {
             showState();
@@ -209,7 +214,7 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
             state = before;
             Notification.show(e.getMessage(), 6000, Notification.Position.MIDDLE);
         }
-        refresh();
+        update();
     }
 
     // ---- chosen filters ----
@@ -270,7 +275,9 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
         });
         apply.addThemeVariants(ButtonVariant.PRIMARY);
         chooser.setAriaLabel(label(column));
-        chooser.add(boxes, apply);
+        Div content = new Div(boxes, apply);
+        content.addClassName("ir-smart-choices");
+        chooser.add(content);
         chooser.setTarget(target);
         chooser.open();
     }
@@ -301,9 +308,8 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
                 .filter(f -> f.suggested() && state.selected(f.column().id()).isEmpty()).limit(maxSuggestions).toList();
         List<FilterOption> best;
         try {
-            best = Parallel.run(engine.definition().source(), open.stream().map(f ->
-                    (Supplier<Optional<FilterOption>>) () -> best(f)).toList()).stream().flatMap(Optional::stream)
-                    .toList();
+            engine.prepare(state, open);
+            best = open.stream().map(this::best).flatMap(Optional::stream).toList();
         } catch (ReportException e) {
             best = List.of();
         }
@@ -344,8 +350,8 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
                 .forEach(c -> result.add(new Suggestion(Type.COLUMN, c, null, label(c), null)));
         if (!text.isEmpty()) {
             try {
-                Parallel.run(engine.definition().source(), filters.values().stream().map(f ->
-                        (Supplier<List<FilterOption>>) () -> options(f, text, MATCHES_PER_COLUMN)).toList())
+                engine.prepare(state, List.copyOf(filters.values()));
+                filters.values().stream().map(f -> options(f, text, MATCHES_PER_COLUMN))
                         .forEach(list -> list.stream()
                                 .filter(o -> o.label().toLowerCase(Locale.ROOT).contains(wanted)
                                         && !state.selected(o.column()).contains(o.key()))
@@ -364,13 +370,8 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
 
     private List<FilterOption> options(SmartFilter f, String containing, int limit) {
         String column = f.column().id();
-        List<Choice> choices = switch (f.kind()) {
-            case VALUES -> engine.values(state, column, containing, limit);
-            case RANGES -> engine.ranges(state, column, f.ranges());
-            case PERIODS -> engine.periods(state, column);
-        };
-        ValueFormatter own = new ValueFormatter(messages.locale());
-        return choices.stream().map(c -> new FilterOption(column, c.key(), label(column, c.key(), own), c.count()))
+        return engine.choices(state, f, containing, limit).stream()
+                .map(c -> new FilterOption(column, c.key(), label(column, c.key()), c.count()))
                 .toList();
     }
 
@@ -385,15 +386,11 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
     }
 
     private String label(String column, String key) {
-        return label(column, key, formatter);
-    }
-
-    private String label(String column, String key, ValueFormatter f) {
         ColumnType type = engine.definition().column(column).type();
         String format = engine.definition().column(column).format();
         if (key.startsWith("=")) {
             return type == ColumnType.BOOLEAN ? messages.get("value." + key.substring(1))
-                    : f.format(type.normalize(key.substring(1)), format);
+                    : formatter.format(type.normalize(key.substring(1)), format);
         }
         int dots = key.indexOf("..");
         if (dots < 0) {
@@ -405,9 +402,9 @@ public class SmartFilters extends Composite<Div> implements HasSize, HasStyle {
             return from.equals("0") ? messages.get("smart.next", Integer.parseInt(to) + 1)
                     : messages.get("smart.last", 1 - Integer.parseInt(from));
         }
-        return from.isEmpty() ? "< " + f.format(new BigDecimal(to), format)
-                : to.isEmpty() ? "≥ " + f.format(new BigDecimal(from), format)
-                        : Stream.of(from, to).map(v -> f.format(new BigDecimal(v), format))
+        return from.isEmpty() ? "< " + formatter.format(new BigDecimal(to), format)
+                : to.isEmpty() ? "≥ " + formatter.format(new BigDecimal(from), format)
+                        : Stream.of(from, to).map(v -> formatter.format(new BigDecimal(v), format))
                                 .collect(java.util.stream.Collectors.joining(" – "));
     }
 }

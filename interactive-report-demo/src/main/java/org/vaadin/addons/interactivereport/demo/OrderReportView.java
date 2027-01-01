@@ -8,7 +8,7 @@ import org.vaadin.addons.interactivereport.mail.SubscriptionService;
 import org.vaadin.addons.interactivereport.store.ReportStore;
 import org.vaadin.addons.interactivereport.ui.InteractiveReport;
 
-/** The same report on a SQL query over 100,000 orders. */
+/** The same report on a SQL query over 1,000,000 orders. */
 @Route("orders")
 @PageTitle("Orders")
 public class OrderReportView extends Main {

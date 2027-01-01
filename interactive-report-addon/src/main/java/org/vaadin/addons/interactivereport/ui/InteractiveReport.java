@@ -17,10 +17,13 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import org.vaadin.addons.interactivereport.engine.Parallel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.vaadin.addons.interactivereport.engine.ReportDefinition;
 import org.vaadin.addons.interactivereport.engine.ReportEngine;
 import org.vaadin.addons.interactivereport.engine.ReportException;
@@ -61,6 +64,7 @@ import org.vaadin.addons.interactivereport.ui.internal.TableView;
  */
 @CssImport("./ir/interactive-report.css")
 public class InteractiveReport extends Composite<Div> implements HasSize, HasStyle {
+    private static final Logger LOG = LoggerFactory.getLogger(InteractiveReport.class);
 
     final transient ReportEngine engine;
     final transient ReportContext context = new Context();
@@ -83,6 +87,8 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
     private ReportState state;
     private transient SavedReport current;
     long offset;
+    /** Shows the number of rows as soon as it is known; null when it is, or when nobody waits for it. */
+    transient Runnable showTotal;
     /** Position of the row in the single row view, or -1. */
     private long singleRow = -1;
     private long singleRowCount;
@@ -366,6 +372,7 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
     }
 
     private void renderRows(boolean detail) {
+        showTotal = null;
         if (!detail && pagination == PaginationType.SCROLL && state.activeBreaks().isEmpty()) {
             long count = engine.count(state);
             if (count == 0 && !hasNewRows()) {
@@ -390,8 +397,6 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         boolean hasNext = rows.size() > size;
         ReportRow next = hasNext ? rows.get(size) : null;
         List<ReportRow> page = hasNext ? rows.subList(0, size) : rows;
-        long total = pagination == PaginationType.X_TO_Y ? -1
-                : hasNext || offset > 0 ? engine.count(state) : page.size();
         if (detail) {
             Div cards = new Div();
             cards.addClassName("ir-details");
@@ -401,33 +406,68 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
             gridView.showPage(page, offset, next);
             replaceView(gridView);
         }
+        boolean later = false;
+        long total = -1;
+        if (pagination != PaginationType.X_TO_Y) {
+            later = hasNext && engine.definition().source().parallel() && !engine.counted(state);
+            total = !hasNext && offset == 0 ? page.size() : later ? -1 : engine.count(state);
+        }
+        showPosition(page.size(), hasNext, total);
+        if (later) {
+            countLater(page.size());
+        }
+    }
+
+    private void showPosition(int rows, boolean hasNext, long total) {
         if (total == engine.definition().maxRows()) {
             view.add(new Paragraph(messages.get("report.maxRows", total)));
         }
         if (pagination == PaginationType.PAGES) {
-            paginationBar.showPages(offset, page.size(), total);
+            paginationBar.showPages(offset, rows, hasNext, total);
         } else {
-            paginationBar.show(offset, page.size(), hasNext, total);
+            paginationBar.show(offset, rows, hasNext, total);
         }
     }
 
     /**
-     * Reads one row more than the page needs, to know whether there is a next page. The rows are counted at the same
-     * time, because on a large table both take a moment.
+     * Counting a large table takes much longer than reading its first page. So the rows are sent to the browser first,
+     * and the browser then asks for the number of rows, which was counted in the meantime.
      */
-    private List<ReportRow> fetchPage(int size) {
-        if (pagination == PaginationType.X_TO_Y) {
-            return engine.fetch(state, offset, size + 1);
-        }
-        if (offset > 0) {
-            return engine.fetch(state, offset, size + 1, engine.count(state));
-        }
+    private void countLater(int rows) {
         ReportState s = state;
-        List<Object> both = Parallel.run(engine.definition().source(),
-                List.of(() -> engine.fetch(s, 0, size + 1), () -> engine.count(s)));
-        @SuppressWarnings("unchecked")
-        List<ReportRow> rows = (List<ReportRow>) both.getFirst();
-        return rows;
+        long start = offset;
+        CompletableFuture<Long> count = new CompletableFuture<>();
+        Thread.ofPlatform().daemon().name("report-count").start(() -> {
+            try {
+                count.complete(engine.count(s));
+            } catch (RuntimeException e) {
+                count.completeExceptionally(e);
+            }
+        });
+        showTotal = () -> {
+            showTotal = null;
+            try {
+                long total = count.join();
+                if (s.equals(state) && start == offset) {
+                    showPosition(rows, true, total);
+                }
+            } catch (CompletionException e) {
+                // The source has logged it. The rows are there; only their number stays unknown.
+                LOG.debug("The rows were not counted", e);
+            }
+        };
+        Runnable mine = showTotal;
+        getElement().executeJs("return true").then(ok -> {
+            if (showTotal == mine) {
+                mine.run();
+            }
+        });
+    }
+
+    /** Reads one row more than the page needs, to know whether there is a next page. */
+    private List<ReportRow> fetchPage(int size) {
+        return pagination == PaginationType.X_TO_Y || offset == 0 ? engine.fetch(state, offset, size + 1)
+                : engine.fetch(state, offset, size + 1, engine.count(state));
     }
 
     private boolean hasNewRows() {

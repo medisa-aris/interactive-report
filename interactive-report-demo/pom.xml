@@ -42,6 +42,10 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <!-- The quick start of spring-boot:run makes large queries about three times slower. -->
+          <optimizedLaunch>false</optimizedLaunch>
+        </configuration>
         <executions>
           <execution>
             <goals>

@@ -3,7 +3,7 @@ package org.vaadin.addons.interactivereport.engine.jdbc;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.UnaryOperator;
+import java.util.function.BiConsumer;
 import org.vaadin.addons.interactivereport.engine.expr.Expr;
 import org.vaadin.addons.interactivereport.engine.expr.Exprs;
 import org.vaadin.addons.interactivereport.engine.expr.Fn;
@@ -17,9 +17,9 @@ final class SqlRenderer {
     private final StringBuilder sql = new StringBuilder();
     private final List<Object> params = new ArrayList<>();
     private final SqlDialect dialect;
-    private final UnaryOperator<String> columnSql;
+    private final BiConsumer<SqlRenderer, String> columnSql;
 
-    SqlRenderer(SqlDialect dialect, UnaryOperator<String> columnSql) {
+    SqlRenderer(SqlDialect dialect, BiConsumer<SqlRenderer, String> columnSql) {
         this.dialect = dialect;
         this.columnSql = columnSql;
     }
@@ -43,7 +43,8 @@ final class SqlRenderer {
     }
 
     SqlRenderer column(String id) {
-        return raw(columnSql.apply(id));
+        columnSql.accept(this, id);
+        return this;
     }
 
     private SqlRenderer all(List<Expr> list, String separator) {
@@ -65,6 +66,10 @@ final class SqlRenderer {
         return this;
     }
 
+    /**
+     * In H2 numbers are converted to get the same results as in Java and Oracle. A comparison with a fixed value does
+     * not need that, and without it the database can use an index.
+     */
     SqlRenderer expr(Expr e) {
         boolean h2 = dialect == SqlDialect.H2;
         return switch (e) {
@@ -83,11 +88,20 @@ final class SqlRenderer {
                 }
                 yield raw(" end)");
             }
-            case Expr.Compare c -> parts("(", c.left(), " " + c.op() + " ", c.right(), ")");
+            // Text search runs on every row, so do not convert the position to a decimal number each time.
+            case Expr.Compare c when c.left() instanceof Expr.Call f && f.fn() == Fn.INSTR
+                    && c.right() instanceof Expr.Literal l && BigDecimal.ZERO.equals(l.value()) ->
+                parts("(", f, " " + c.op() + " 0)");
+            case Expr.Compare c -> c.left() instanceof Expr.Column x && c.right() instanceof Expr.Literal
+                    ? raw("(").column(x.id()).parts(" " + c.op() + " ", c.right(), ")")
+                    : parts("(", c.left(), " " + c.op() + " ", c.right(), ")");
             // H2 treats backslash as an escape by default; Oracle does not.
             case Expr.Like l -> parts("(", l.value(), " like ", l.pattern(), h2 ? " escape '')" : ")");
-            case Expr.In in -> parts("(", in.value(), " in (").all(in.options(), ", ").raw("))");
-            case Expr.IsNull n -> parts("(", n.value(), " is null)");
+            case Expr.In in -> (in.value() instanceof Expr.Column x && in.options().stream()
+                    .allMatch(Expr.Literal.class::isInstance) ? raw("(").column(x.id()) : parts("(", in.value()))
+                            .raw(" in (").all(in.options(), ", ").raw("))");
+            case Expr.IsNull n -> n.value() instanceof Expr.Column x ? raw("(").column(x.id()).raw(" is null)")
+                    : parts("(", n.value(), " is null)");
             case Expr.Not n -> parts("(not ", n.value(), ")");
             case Expr.And a -> raw("(").all(a.terms(), " and ").raw(")");
             case Expr.Or o -> raw("(").all(o.terms(), " or ").raw(")");

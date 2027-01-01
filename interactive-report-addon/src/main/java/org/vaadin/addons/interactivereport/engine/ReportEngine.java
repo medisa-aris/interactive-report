@@ -289,14 +289,30 @@ public final class ReportEngine {
 
     // ---- report view ----
 
-    public long count(ReportState state) {
-        CountKey key = new CountKey(state.filters().stream().filter(Filter::enabled).toList(), state.computations(),
+    /** Whether {@link #count} answers without asking the data source. */
+    public boolean counted(ReportState state) {
+        return known(countKey(state, restrictions)) != null;
+    }
+
+    private static CountKey countKey(ReportState state, List<Restriction> restrictions) {
+        return new CountKey(state.filters().stream().filter(Filter::enabled).toList(), state.computations(),
                 restrictions, state.flashbackMinutes());
+    }
+
+    private CachedCount known(CountKey key) {
         CachedCount last = lastCount;
-        if (last != null && last.key().equals(key) && last.at().isAfter(Instant.now().minus(COUNT_AGE))) {
+        return last != null && last.key().equals(key) && last.at().isAfter(Instant.now().minus(COUNT_AGE)) ? last
+                : null;
+    }
+
+    public long count(ReportState state) {
+        List<Restriction> now = restrictions;
+        CountKey key = countKey(state, now);
+        CachedCount last = known(key);
+        if (last != null) {
             return last.count();
         }
-        long count = definition.source().count(query(state), definition.maxRows());
+        long count = definition.source().count(query(state, now), definition.maxRows());
         lastCount = new CachedCount(key, count, Instant.now());
         return count;
     }

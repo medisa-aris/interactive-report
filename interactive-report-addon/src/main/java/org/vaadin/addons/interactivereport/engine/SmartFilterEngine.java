@@ -3,14 +3,24 @@ package org.vaadin.addons.interactivereport.engine;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.vaadin.addons.interactivereport.engine.expr.Expr;
 import org.vaadin.addons.interactivereport.engine.expr.Exprs;
+import org.vaadin.addons.interactivereport.filter.SmartFilter;
 import org.vaadin.addons.interactivereport.filter.SmartFilterState;
 import org.vaadin.addons.interactivereport.model.AggregateFunction;
 import org.vaadin.addons.interactivereport.model.ColumnType;
@@ -26,12 +36,41 @@ import org.vaadin.addons.interactivereport.model.ReportState;
 public final class SmartFilterEngine {
     private static final String BUCKET = "ir_bucket";
     private static final String NULL = "null";
+    private static final Object NULL_VALUE = new Object();
     private static final int[][] PERIODS = {{-6, 0}, {-29, 0}, {-364, 0}, {0, 6}, {0, 29}};
+    /** The days where one of the periods starts or has ended. */
+    private static final List<Integer> DAYS = Arrays.stream(PERIODS).flatMap(p -> Stream.of(p[0], p[1] + 1)).distinct()
+            .sorted().toList();
+
+    /** Columns with at least this many values are searched in the database instead of in a remembered list. */
+    private static final int LONG_LIST = 500;
+    /** The most combinations of values that one query may count. */
+    private static final int COMBINATIONS = 10_000;
+    private static final int REMEMBERED = 200;
+    private static final Duration AGE = Duration.ofSeconds(60);
 
     private final ReportDefinition definition;
     private final ReportEngine engine;
     private final ReportState state;
     private final Map<String, List<BigDecimal>> automaticLimits = new ConcurrentHashMap<>();
+
+    /** How many values a column has, as far as seen; LONG_LIST or more when they were not all read. */
+    private final Map<String, Integer> sizes = new ConcurrentHashMap<>();
+    private final Map<Key, Listing> lists = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Key, Listing> eldest) {
+            return size() > REMEMBERED;
+        }
+    });
+
+    private record Key(String column, List<Restriction> restrictions) {
+    }
+
+    /** The choices of a column, all of them when complete, most frequent first for values. */
+    private record Listing(List<Choice> choices, boolean complete, Instant at) {
+    }
 
     /** A choice and the number of rows it leaves. */
     public record Choice(String key, long count) {
@@ -108,13 +147,145 @@ public final class SmartFilterEngine {
         return result;
     }
 
-    /** The most frequent values of a column, given the other filters. */
-    public List<Choice> values(SmartFilterState s, String column, String containing, int limit) {
-        List<Restriction> restrictions = new ArrayList<>(restrictions(s, column));
-        boolean text = definition.column(column).type() == ColumnType.TEXT;
-        if (containing != null && text) {
-            restrictions.add(Restriction.of(Condition.of(column, Operator.CONTAINS, containing)));
+    /** Forgets the counts. Call this after the data changed. */
+    public void dataChanged() {
+        lists.clear();
+    }
+
+    /**
+     * The choices of a column with their counts, given the filters on the other columns.
+     *
+     * @param containing only values with this text, or null
+     * @param limit      the most values to return; ranges and periods are always complete
+     */
+    public List<Choice> choices(SmartFilterState s, SmartFilter filter, String containing, int limit) {
+        String column = filter.column().id();
+        List<Restriction> restrictions = restrictions(s, column);
+        Listing list = known(column, restrictions);
+        if (list == null) {
+            list = read(filter, restrictions);
         }
+        List<Choice> all = list.choices();
+        if (cuts(filter) != null) {
+            return all;
+        }
+        if (containing != null && definition.column(column).type() == ColumnType.TEXT) {
+            if (!list.complete()) {
+                List<Restriction> narrowed = new ArrayList<>(restrictions);
+                narrowed.add(Restriction.of(Condition.of(column, Operator.CONTAINS, containing)));
+                return values(narrowed, column, limit);
+            }
+            String wanted = containing.toUpperCase(Locale.ROOT);
+            all = all.stream().filter(c -> c.key().startsWith("=")
+                    && c.key().substring(1).toUpperCase(Locale.ROOT).contains(wanted)).toList();
+        }
+        return all.size() > limit ? all.subList(0, limit) : all;
+    }
+
+    /**
+     * Counts the choices of several columns in as few queries as possible. Columns without a filter of their own have
+     * the same conditions, so one query can group by several of them and the counts are added up here.
+     */
+    public void prepare(SmartFilterState s, List<SmartFilter> filters) {
+        List<Restriction> restrictions = restrictions(s, null);
+        List<Runnable> queries = new ArrayList<>();
+        List<List<SmartFilter>> batches = new ArrayList<>();
+        filters.stream().filter(f -> s.selected(f.column().id()).isEmpty() && known(f.column().id(), restrictions)
+                == null).sorted(Comparator.comparingInt(this::size).reversed()).forEach(f -> {
+                    if (size(f) >= LONG_LIST) {
+                        queries.add(() -> read(f, restrictions));
+                        return;
+                    }
+                    batches.stream().filter(b -> b.stream().mapToLong(this::size).reduce(size(f), (x, y) -> x * y)
+                            <= COMBINATIONS).findFirst().orElseGet(() -> {
+                                batches.add(new ArrayList<>());
+                                return batches.getLast();
+                            }).add(f);
+                });
+        batches.forEach(b -> queries.add(() -> read(b, restrictions)));
+        Parallel.run(definition.source(), queries.stream().<Supplier<Object>>map(q -> () -> {
+            q.run();
+            return true;
+        }).toList());
+    }
+
+    /** The number of choices, or LONG_LIST when that is not known yet. */
+    private int size(SmartFilter f) {
+        List<Object> cuts = cuts(f);
+        return cuts != null ? cuts.size() + 2 : sizes.getOrDefault(f.column().id(), LONG_LIST);
+    }
+
+    private Listing known(String column, List<Restriction> restrictions) {
+        Listing list = lists.get(new Key(column, restrictions));
+        return list != null && list.at().isAfter(Instant.now().minus(AGE)) ? list : null;
+    }
+
+    private Listing remember(SmartFilter f, List<Restriction> restrictions, List<Choice> choices, boolean complete) {
+        Listing list = new Listing(choices, complete, Instant.now());
+        lists.put(new Key(f.column().id(), restrictions), list);
+        if (cuts(f) == null) {
+            sizes.merge(f.column().id(), complete ? Math.max(1, choices.size()) : LONG_LIST, Math::max);
+        }
+        return list;
+    }
+
+    private Listing read(SmartFilter f, List<Restriction> restrictions) {
+        if (cuts(f) != null) {
+            read(List.of(f), restrictions);
+            return lists.get(new Key(f.column().id(), restrictions));
+        }
+        List<Choice> values = values(restrictions, f.column().id(), LONG_LIST);
+        return remember(f, restrictions, values, values.size() < LONG_LIST);
+    }
+
+    /** One query for several columns. */
+    private void read(List<SmartFilter> filters, List<Restriction> restrictions) {
+        ReportQuery query = engine.query(state, restrictions);
+        Map<String, Expr> computed = new LinkedHashMap<>(query.computed());
+        List<String> keys = new ArrayList<>();
+        for (SmartFilter f : filters) {
+            List<Object> cuts = cuts(f);
+            if (cuts == null) {
+                keys.add(f.column().id());
+            } else {
+                keys.add(BUCKET + keys.size());
+                computed.put(keys.getLast(), bucket(f.column(), cuts));
+            }
+        }
+        List<Object[]> rows = definition.source().group(new ReportQuery(computed, query.where(), query.sorts(),
+                query.asOf()), keys, List.of(new Measurement(AggregateFunction.COUNT, null)), COMBINATIONS + 1);
+        if (rows.size() > COMBINATIONS) {
+            // More values than seen before, so the counts are not complete.
+            filters.forEach(f -> sizes.put(f.column().id(), LONG_LIST));
+            filters.forEach(f -> read(f, restrictions));
+            return;
+        }
+        for (int i = 0; i < keys.size(); i++) {
+            Map<Object, Long> counts = new HashMap<>();
+            for (Object[] row : rows) {
+                counts.merge(row[i] == null ? NULL_VALUE : row[i], ((BigDecimal) row[keys.size()]).longValue(),
+                        Long::sum);
+            }
+            remember(filters.get(i), restrictions, choices(filters.get(i), counts), true);
+        }
+    }
+
+    private List<Choice> choices(SmartFilter f, Map<Object, Long> counts) {
+        if (cuts(f) == null) {
+            return counts.entrySet().stream().map(e -> new Choice(valueKey(e.getKey() == NULL_VALUE ? null
+                    : e.getKey()), e.getValue())).sorted(Comparator.comparingLong(Choice::count).reversed()
+                            .thenComparing(c -> c.key().equals(NULL)).thenComparing(Choice::key)).toList();
+        }
+        Map<Integer, Long> buckets = new HashMap<>();
+        counts.forEach((k, n) -> {
+            if (k != NULL_VALUE) {
+                buckets.put(((BigDecimal) k).intValue(), n);
+            }
+        });
+        return f.kind() == SmartFilter.Kind.PERIODS ? periods(buckets) : ranges(cuts(f), buckets);
+    }
+
+    private List<Choice> values(List<Restriction> restrictions, String column, int limit) {
         return definition.source().topValues(engine.query(state, restrictions), column, limit).stream()
                 .map(r -> new Choice(valueKey(r[0]), ((BigDecimal) r[1]).longValue())).toList();
     }
@@ -123,35 +294,38 @@ public final class SmartFilterEngine {
         return value == null ? NULL : "=" + (value instanceof BigDecimal n ? n.toPlainString() : value);
     }
 
-    /** Ranges of a number with their counts; empty ranges are left out. */
-    public List<Choice> ranges(SmartFilterState s, String column, List<BigDecimal> limits) {
-        List<BigDecimal> cuts = limits != null ? limits : automaticLimits.computeIfAbsent(column, this::findLimits);
-        if (cuts.isEmpty()) {
-            return values(s, column, null, 10);
-        }
-        Map<Integer, Long> counts = buckets(s, column, cuts.stream().map(c -> (Object) c).toList());
+    /** The sorted limits between the choices, or null when the values themselves are the choices. */
+    private List<Object> cuts(SmartFilter f) {
+        String column = f.column().id();
+        return switch (f.kind()) {
+            case VALUES -> null;
+            case RANGES -> {
+                List<BigDecimal> limits = f.ranges() != null ? f.ranges()
+                        : automaticLimits.computeIfAbsent(column, this::findLimits);
+                yield limits.isEmpty() ? null : List.copyOf(limits);
+            }
+            case PERIODS -> DAYS.stream().map(d -> f.column().type().normalize(LocalDate.now().plusDays(d))).toList();
+        };
+    }
+
+    /** Ranges of a number; empty ranges are left out. */
+    private static List<Choice> ranges(List<Object> cuts, Map<Integer, Long> counts) {
         List<Choice> result = new ArrayList<>();
         for (int i = 0; i <= cuts.size(); i++) {
             if (counts.containsKey(i)) {
-                result.add(new Choice((i == 0 ? "" : cuts.get(i - 1).toPlainString()) + ".."
-                        + (i == cuts.size() ? "" : cuts.get(i).toPlainString()), counts.get(i)));
+                result.add(new Choice((i == 0 ? "" : ((BigDecimal) cuts.get(i - 1)).toPlainString()) + ".."
+                        + (i == cuts.size() ? "" : ((BigDecimal) cuts.get(i)).toPlainString()), counts.get(i)));
             }
         }
         return result;
     }
 
-    /** Periods around today with their counts; empty periods are left out. */
-    public List<Choice> periods(SmartFilterState s, String column) {
-        LocalDate today = LocalDate.now();
-        ColumnType type = definition.column(column).type();
-        List<Integer> days = java.util.Arrays.stream(PERIODS).flatMap(p -> java.util.stream.Stream.of(p[0], p[1] + 1))
-                .distinct().sorted().toList();
-        Map<Integer, Long> counts = buckets(s, column, days.stream().map(d -> type.normalize(today.plusDays(d)))
-                .toList());
+    /** Periods around today; empty periods are left out. */
+    private static List<Choice> periods(Map<Integer, Long> counts) {
         List<Choice> result = new ArrayList<>();
         for (int[] p : PERIODS) {
             long n = 0;
-            for (int i = days.indexOf(p[0]) + 1; i <= days.indexOf(p[1] + 1); i++) {
+            for (int i = DAYS.indexOf(p[0]) + 1; i <= DAYS.indexOf(p[1] + 1); i++) {
                 n += counts.getOrDefault(i, 0L);
             }
             if (n > 0) {
@@ -161,24 +335,16 @@ public final class SmartFilterEngine {
         return result;
     }
 
-    /** Counts rows between the sorted cuts in one pass: bucket 0 is below the first cut, and so on. */
-    private Map<Integer, Long> buckets(SmartFilterState s, String column, List<Object> cuts) {
-        Expr col = new Expr.Column(column, definition.column(column).type());
+    /** The number of the range between the sorted cuts: 0 is below the first cut, and so on. */
+    private static Expr bucket(ReportColumn column, List<Object> cuts) {
+        Expr col = new Expr.Column(column.id(), column.type());
         List<Expr.Case.When> whens = new ArrayList<>();
         for (int i = 0; i < cuts.size(); i++) {
             whens.add(new Expr.Case.When(Exprs.compare("<", col, Exprs.literal(cuts.get(i))),
                     Exprs.literal(BigDecimal.valueOf(i))));
         }
         whens.add(new Expr.Case.When(Exprs.not(new Expr.IsNull(col)), Exprs.literal(BigDecimal.valueOf(cuts.size()))));
-        ReportQuery query = engine.query(state, restrictions(s, column));
-        Map<String, Expr> computed = new LinkedHashMap<>(query.computed());
-        computed.put(BUCKET, Exprs.caseWhen(whens, null));
-        Map<Integer, Long> result = new LinkedHashMap<>();
-        definition.source().group(new ReportQuery(computed, query.where(), query.sorts(), query.asOf()),
-                List.of(BUCKET), List.of(new Measurement(AggregateFunction.COUNT, null)), cuts.size() + 2)
-                .stream().filter(r -> r[0] != null)
-                .forEach(r -> result.put(((BigDecimal) r[0]).intValue(), ((BigDecimal) r[1]).longValue()));
-        return result;
+        return Exprs.caseWhen(whens, null);
     }
 
     /** About four ranges with round limits between the smallest and the largest value. */
@@ -196,7 +362,7 @@ public final class SmartFilterEngine {
         }
         BigDecimal rough = span.divide(BigDecimal.valueOf(4), MathContext.DECIMAL32);
         BigDecimal unit = BigDecimal.ONE.scaleByPowerOfTen(rough.precision() - rough.scale() - 1);
-        BigDecimal step = java.util.stream.Stream.of("1", "2", "2.5", "5", "10").map(x -> unit.multiply(
+        BigDecimal step = Stream.of("1", "2", "2.5", "5", "10").map(x -> unit.multiply(
                 new BigDecimal(x))).filter(x -> x.compareTo(rough) >= 0).findFirst().orElseThrow();
         List<BigDecimal> limits = new ArrayList<>();
         BigDecimal at = min.divide(step, 0, RoundingMode.FLOOR).add(BigDecimal.ONE).multiply(step);

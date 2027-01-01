@@ -39,6 +39,9 @@ class SmartFiltersTest extends BrowserlessTest {
     }
 
     private boolean shows(String text) {
+        if (report.showTotal != null) {
+            report.showTotal.run();
+        }
         return find(Span.class, report).all().stream().anyMatch(s -> s.isVisible() && s.getText().contains(text));
     }
 

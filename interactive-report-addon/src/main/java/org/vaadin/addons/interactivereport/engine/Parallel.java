@@ -20,7 +20,9 @@ public final class Parallel {
         if (!source.parallel() || tasks.size() < 2) {
             return tasks.stream().map(Supplier::get).toList();
         }
-        try (ExecutorService pool = Executors.newFixedThreadPool(THREADS, Thread.ofVirtual().factory())) {
+        // Not virtual threads: JDBC drivers hold locks while they wait, and in Java 21 that blocks the threads of others.
+        try (ExecutorService pool = Executors.newFixedThreadPool(Math.min(THREADS, tasks.size()),
+                Thread.ofPlatform().daemon().name("report-query-", 0).factory())) {
             List<Future<T>> futures = new ArrayList<>();
             tasks.forEach(t -> futures.add(pool.submit(t::get)));
             List<T> results = new ArrayList<>();
