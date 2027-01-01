@@ -62,13 +62,14 @@ footer{border-top:1px solid var(--line);padding:2rem clamp(1rem,5vw,5rem);color:
 <main>
 <section id="install"><h2>Install</h2>
 <p>You need Java 21 and Vaadin 25.4.</p>
-<!-- directory-status -->
-<p class="note">Version 1.0.0 is not listed in the Vaadin Directory yet. Until then, build it once on your computer; this puts it in your local Maven repository:</p>
-<pre><code>git clone https://github.com/medisa-aris/interactive-report.git
-cd interactive-report
-mvn install -pl interactive-report-addon -DskipTests</code></pre>
-<!-- /directory-status -->
-<p>Then add the dependency to your <code>pom.xml</code>:</p>
+<p>The add-on is in the <a href="https://vaadin.com/directory/component/interactive-report">Vaadin Directory</a>. Add its repository to your <code>pom.xml</code>, if it is not there yet:</p>
+<pre><code>&lt;repositories&gt;
+  &lt;repository&gt;
+    &lt;id&gt;vaadin-addons&lt;/id&gt;
+    &lt;url&gt;https://maven.vaadin.com/vaadin-addons&lt;/url&gt;
+  &lt;/repository&gt;
+&lt;/repositories&gt;</code></pre>
+<p>Then add the dependency:</p>
 <pre><code>&lt;dependency&gt;
   &lt;groupId&gt;org.vaadin.addons.interactivereport&lt;/groupId&gt;
   &lt;artifactId&gt;interactive-report-addon&lt;/artifactId&gt;

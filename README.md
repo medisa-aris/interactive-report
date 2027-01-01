@@ -39,6 +39,15 @@ save public reports, **Citra** only private ones.
 
 ## Use it in your application
 
+The add-on is in the [Vaadin Directory](https://vaadin.com/directory/component/interactive-report):
+
+```xml
+<repository>
+  <id>vaadin-addons</id>
+  <url>https://maven.vaadin.com/vaadin-addons</url>
+</repository>
+```
+
 ```xml
 <dependency>
   <groupId>org.vaadin.addons.interactivereport</groupId>
@@ -47,8 +56,7 @@ save public reports, **Citra** only private ones.
 </dependency>
 ```
 
-Version 1.0.0 is not in the Vaadin Directory yet. Until then run `mvn install -pl interactive-report-addon -DskipTests`
-in this project first. If your Spring Boot application sets `vaadin.allowed-packages`, add `org.vaadin` to it.
+If your Spring Boot application sets `vaadin.allowed-packages`, add `org.vaadin` to it.
 
 ### Java objects
 
