@@ -183,11 +183,13 @@ public final class SmartFilterEngine {
     }
 
     /**
-     * Counts the choices of several columns in as few queries as possible. Columns without a filter of their own have
-     * the same conditions, so one query can group by several of them and the counts are added up here.
+     * Counts the choices of several columns in a few queries. Columns without a filter of their own have the same
+     * conditions, so one query can group by several of them and the counts are added up here. The columns are spread
+     * over as many queries as can run at the same time.
      */
     public void prepare(SmartFilterState s, List<SmartFilter> filters) {
         List<Restriction> restrictions = restrictions(s, null);
+        int most = definition.source().parallel() ? Parallel.THREADS : 1;
         List<Runnable> queries = new ArrayList<>();
         List<List<SmartFilter>> batches = new ArrayList<>();
         filters.stream().filter(f -> s.selected(f.column().id()).isEmpty() && known(f.column().id(), restrictions)
@@ -196,11 +198,13 @@ public final class SmartFilterEngine {
                         queries.add(() -> read(f, restrictions));
                         return;
                     }
-                    batches.stream().filter(b -> b.stream().mapToLong(this::size).reduce(size(f), (x, y) -> x * y)
-                            <= COMBINATIONS).findFirst().orElseGet(() -> {
-                                batches.add(new ArrayList<>());
-                                return batches.getLast();
-                            }).add(f);
+                    List<SmartFilter> smallest = batches.size() < most ? null
+                            : batches.stream().min(Comparator.comparingLong(this::combinations)).orElseThrow();
+                    if (smallest == null || combinations(smallest) * size(f) > COMBINATIONS) {
+                        smallest = new ArrayList<>();
+                        batches.add(smallest);
+                    }
+                    smallest.add(f);
                 });
         batches.forEach(b -> queries.add(() -> read(b, restrictions)));
         Parallel.run(definition.source(), queries.stream().<Supplier<Object>>map(q -> () -> {
@@ -213,6 +217,10 @@ public final class SmartFilterEngine {
     private int size(SmartFilter f) {
         List<Object> cuts = cuts(f);
         return cuts != null ? cuts.size() + 2 : sizes.getOrDefault(f.column().id(), LONG_LIST);
+    }
+
+    private long combinations(List<SmartFilter> filters) {
+        return filters.stream().mapToLong(this::size).reduce(1, (x, y) -> x * y);
     }
 
     private Listing known(String column, List<Restriction> restrictions) {

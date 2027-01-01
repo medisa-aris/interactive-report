@@ -51,6 +51,7 @@ public final class SqlReportSource implements ReportDataSource {
     private static final Logger LOG = LoggerFactory.getLogger(SqlReportSource.class);
     private static final String AS_OF = "as_of";
     private static final int TIMEOUT_SECONDS = 60;
+    private static final int PLAIN_COUNT = 1_000_000;
     /** java.sql.Types.DECFLOAT, which Java 21 does not have yet. */
     private static final int DECFLOAT = 2015;
 
@@ -404,14 +405,16 @@ public final class SqlReportSource implements ReportDataSource {
 
     @Override
     public long count(ReportQuery query, long max) {
-        SqlRenderer r = from(renderer(query).raw("select count(*) from (select 1 as x"), query)
-                .raw(" fetch first ? rows only) c").param(max);
+        // Stopping at a low limit saves work, but the nested query for it costs more than it saves at a high one.
+        SqlRenderer r = max >= PLAIN_COUNT ? from(renderer(query).raw("select count(*)"), query)
+                : from(renderer(query).raw("select count(*) from (select 1 as x"), query)
+                        .raw(" fetch first ? rows only) c").param(max);
         long[] result = new long[1];
         execute(r, rs -> {
             rs.next();
             result[0] = rs.getLong(1);
         });
-        return result[0];
+        return Math.min(max, result[0]);
     }
 
     @Override

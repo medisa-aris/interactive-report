@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Runs independent queries at the same time when the data source allows it. */
 public final class Parallel {
     /** Kept below the usual connection pool size of 10, so that one user does not take all connections. */
-    private static final int THREADS = 4;
+    static final int THREADS = 4;
 
     private Parallel() {
     }

@@ -14,6 +14,8 @@ import org.vaadin.addons.interactivereport.model.ColumnType;
  * consists of fixed fragments and quoted names of known columns.
  */
 final class SqlRenderer {
+    private static final BigDecimal SMALL = BigDecimal.valueOf(1_000_000);
+
     private final StringBuilder sql = new StringBuilder();
     private final List<Object> params = new ArrayList<>();
     private final SqlDialect dialect;
@@ -91,9 +93,9 @@ final class SqlRenderer {
             // Text search runs on every row, so do not convert the position to a decimal number each time.
             case Expr.Compare c when c.left() instanceof Expr.Call f && f.fn() == Fn.INSTR
                     && c.right() instanceof Expr.Literal l && BigDecimal.ZERO.equals(l.value()) ->
-                parts("(", f, " " + c.op() + " 0)");
+                textSearch(f, c.op());
             case Expr.Compare c -> c.left() instanceof Expr.Column x && c.right() instanceof Expr.Literal
-                    ? raw("(").column(x.id()).parts(" " + c.op() + " ", c.right(), ")")
+                    ? raw("(").column(x.id()).raw(" " + c.op() + " ").bound((Expr.Literal) c.right()).raw(")")
                     : parts("(", c.left(), " " + c.op() + " ", c.right(), ")");
             // H2 treats backslash as an escape by default; Oracle does not.
             case Expr.Like l -> parts("(", l.value(), " like ", l.pattern(), h2 ? " escape '')" : ")");
@@ -109,6 +111,23 @@ final class SqlRenderer {
         };
     }
 
+    /** instr(upper(x), TEXT) &gt; 0, which H2 finds about twice as fast with ilike. */
+    private SqlRenderer textSearch(Expr.Call instr, String op) {
+        if (dialect == SqlDialect.H2 && op.equals(">") && instr.args().get(1) instanceof Expr.Literal l
+                && instr.args().get(0) instanceof Expr.Call upper && upper.fn() == Fn.UPPER
+                // No wildcards, and no SS, which is also the upper case of one other letter.
+                && l.value() instanceof String text && text.matches("[ -~&&[^%_]]+") && !text.contains("SS")) {
+            return parts("(", upper.args().getFirst(), " ilike ? escape '')").param("%" + text + "%");
+        }
+        return parts("(", instr, " " + op + " 0)");
+    }
+
+    /** A value to compare a column with. H2 would repeat a cast for every row, and knows the type from the column. */
+    private SqlRenderer bound(Expr.Literal l) {
+        return dialect == SqlDialect.H2 && l.value() != null && l.type() != ColumnType.BOOLEAN
+                ? raw("?").param(l.value()) : literal(l);
+    }
+
     private SqlRenderer literal(Expr.Literal l) {
         ColumnType type = l.type() == null ? ColumnType.TEXT : l.type();
         if (type == ColumnType.BOOLEAN && l.value() != null) {
@@ -122,6 +141,10 @@ final class SqlRenderer {
             case BOOLEAN -> h2 ? "boolean" : "number";
             case TEXT -> h2 ? "varchar" : "varchar2(4000)";
         };
+        if (h2 && l.value() instanceof BigDecimal n && n.scale() <= 0 && n.abs().compareTo(SMALL) < 0) {
+            // Digits only, so this is safe, and H2 converts it once instead of for every row.
+            return raw("cast(" + n.toBigInteger() + " as " + sqlType + ")");
+        }
         return raw("cast(? as " + sqlType + ")").param(l.value());
     }
 
