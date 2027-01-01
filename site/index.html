@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interactive Report for Vaadin Flow</title>
+<meta name="description" content="Reports, editable grids and smart filters for Vaadin 25. Users filter, highlight, group, chart, save and download the data themselves.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14233f;--soft:#52617d;--blue:#1f5fe0;--wash:#e9effa;--line:#cfd9ea;--mark:#ffeb9c;--page:#fff;--code:#f3f6fc}
+@media(prefers-color-scheme:dark){:root{--ink:#e6ecf8;--soft:#a3b1cb;--blue:#85adff;--wash:#1a2740;--line:#31425f;--mark:#5c4b0c;--page:#101a2c;--code:#17233a}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:1.5rem}
+body{margin:0;background:var(--page);color:var(--ink);font:400 1.0625rem/1.6 "Instrument Sans",system-ui,sans-serif}
+a{color:var(--blue);text-underline-offset:.18em}:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:3px}
+.hero{background:var(--wash);padding:clamp(2rem,6vw,5rem) clamp(1rem,5vw,5rem) 0}
+.hero>div{max-width:72rem;margin:auto}
+h1{font-size:clamp(2.1rem,5.2vw,4rem);line-height:1.05;letter-spacing:-.035em;font-weight:600;max-width:17ch;margin:0 0 1.2rem;text-wrap:balance}
+.lead{font-size:1.2rem;max-width:58ch;margin:0 0 1.6rem;color:var(--soft)}
+.go{display:flex;flex-wrap:wrap;gap:.8rem 1.6rem;align-items:center;margin-bottom:2.6rem}
+.go a:first-child{background:var(--blue);color:var(--page);text-decoration:none;font-weight:600;padding:.65rem 1.2rem;border-radius:.5rem}
+.try{background:var(--page);border:1px solid var(--line);border-bottom:0;border-radius:.9rem .9rem 0 0;padding:1.2rem clamp(.8rem,2vw,1.6rem) 1.6rem}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem;padding:0;border:0}.chips legend{padding:0;margin-bottom:.6rem;color:var(--soft)}
+.chips label{display:flex;gap:.45rem;align-items:center;background:var(--wash);border-radius:.4rem;padding:.35rem .8rem;cursor:pointer}
+.chips input{accent-color:var(--blue);width:1rem;height:1rem;margin:0}
+.scroll{overflow-x:auto}.scroll:focus-visible{outline-offset:-3px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.5rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}
+.try th{color:var(--blue);font-weight:600}.try td,.try th{white-space:nowrap}.try .n{text-align:right}
+.try tbody{min-height:20rem}tr.group td{background:var(--wash);font-weight:600}tr.sum td{font-weight:600}tr.mark td{background:var(--mark)}
+.count{margin:.8rem 0 0;color:var(--soft)}
+.page{max-width:78rem;margin:auto;padding:3.5rem clamp(1rem,4vw,3rem) 5rem;display:grid;grid-template-columns:12rem minmax(0,1fr);gap:4rem}
+nav{position:sticky;top:1.5rem;align-self:start}nav a{display:block;padding:.3rem 0;color:var(--soft);text-decoration:none}nav a:hover{color:var(--blue);text-decoration:underline}
+main section+section{margin-top:4rem}main p,main li{max-width:68ch}main li+li{margin-top:.35rem}
+h2{font-size:1.9rem;line-height:1.15;letter-spacing:-.02em;font-weight:600;margin:0 0 .8rem}h3{font-size:1.15rem;margin:2rem 0 .5rem;font-weight:600}
+pre{background:var(--code);border-left:4px solid var(--blue);padding:1rem 1.2rem;overflow-x:auto;font:400 .9rem/1.55 ui-monospace,"Cascadia Code",Consolas,monospace;position:relative;margin:1rem 0}
+code{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:.92em}pre code{font-size:1em}
+.code{position:relative}.code button{position:absolute;right:.5rem;top:.5rem;z-index:1;font:500 .85rem "Instrument Sans",system-ui,sans-serif;background:var(--page);color:var(--blue);border:1px solid var(--line);border-radius:.35rem;padding:.2rem .7rem;cursor:pointer}
+figure{margin:1.6rem 0}figure img{width:100%;height:auto;display:block;border:1px solid var(--line)}figcaption{color:var(--soft);margin-top:.5rem}
+.note{background:var(--mark);padding:.8rem 1.1rem;max-width:72ch}
+footer{border-top:1px solid var(--line);padding:2rem clamp(1rem,5vw,5rem);color:var(--soft)}footer p{max-width:72rem;margin:0 auto}
+@media(max-width:52rem){.page{grid-template-columns:minmax(0,1fr);gap:2rem;padding-top:2rem}nav{position:static;display:flex;flex-wrap:wrap;gap:0 1.2rem}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="hero"><div>
+<h1>Reports your users can change themselves</h1>
+<p class="lead">Interactive Report is a free add-on for Vaadin 25. Give it a list of Java objects or a SQL table, and users filter, highlight, group, chart, save and download the data without asking you for another screen.</p>
+<div class="go"><a href="#install">Install the add-on</a><a href="https://github.com/medisa-aris/interactive-report">View the source on GitHub</a></div>
+<div class="try">
+<form class="chips" id="chips"><fieldset class="chips"><legend>A small model of the real component. Switch the settings on and off:</legend>
+<label><input type="checkbox" name="filter" checked> Status is not Closed</label>
+<label><input type="checkbox" name="mark" checked> Highlight cost over 3,000</label>
+<label><input type="checkbox" name="group"> Break by project</label>
+<label><input type="checkbox" name="sum"> Sum of cost</label></fieldset></form>
+<div class="scroll" tabindex="0" role="region" aria-label="Example report"><table><thead><tr><th>Project</th><th>Task</th><th>Status</th><th class="n">Cost</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="count" id="count" aria-live="polite"></p>
+</div></div></header>
+
+<div class="page">
+<nav aria-label="Guide"><a href="#install">Install</a><a href="#report">Report</a><a href="#sql">SQL tables</a><a href="#grid">Editable grid</a><a href="#filters">Smart filters</a><a href="#options">Options</a><a href="#speed">Speed</a><a href="#demo">Run the demo</a><a href="#limits">Limits</a></nav>
+<main>
+<section id="install"><h2>Install</h2>
+<p>You need Java 21 and Vaadin 25.4.</p>
+<!-- directory-status -->
+<p class="note">Version 1.0.0 is not listed in the Vaadin Directory yet. Until then, build it once on your computer; this puts it in your local Maven repository:</p>
+<pre><code>git clone https://github.com/medisa-aris/interactive-report.git
+cd interactive-report
+mvn install -pl interactive-report-addon -DskipTests</code></pre>
+<!-- /directory-status -->
+<p>Then add the dependency to your <code>pom.xml</code>:</p>
+<pre><code>&lt;dependency&gt;
+  &lt;groupId&gt;org.vaadin.addons.interactivereport&lt;/groupId&gt;
+  &lt;artifactId&gt;interactive-report-addon&lt;/artifactId&gt;
+  &lt;version&gt;1.0.0&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+<p>If your Spring Boot application sets <code>vaadin.allowed-packages</code>, add <code>org.vaadin</code> to it.</p></section>
+
+<section id="report"><h2>Show a report</h2>
+<p>Describe the data once. The columns come from the fields of your record or bean.</p>
+<pre><code>var tasks = new ReportDefinition("tasks", "Project Tasks",
+        ItemsReportSource.of(Task.class, repository::findAll)).rowKey("id");
+tasks.column("id").hidden();
+tasks.column("cost").format("#,##0").helpText("What was spent so far.");
+
+add(new InteractiveReport(tasks));</code></pre>
+<figure><img src="screenshots/06-control-break.png" width="1280" height="800" loading="lazy" alt="Report grouped by project, with a filter, highlighted rows, a calculated column and totals"><figcaption>A filter, a highlight, a calculated column, a control break and totals, all set by the user.</figcaption></figure>
+<p>The Actions menu also has charts, group by, pivot, sorting, flashback, saved reports, email subscriptions and downloads as CSV, HTML, Excel and PDF.</p></section>
+
+<section id="sql"><h2>Read from SQL</h2>
+<p>The database does the filtering, sorting, paging and grouping. What users type is passed only as bind parameters.</p>
+<pre><code>var orders = new ReportDefinition("orders", "Orders",
+        SqlReportSource.table(dataSource, "orders", "id", "customer", "city",
+                "quantity", "unit_price", "quantity * unit_price as total")).rowKey("id");
+
+add(new InteractiveReport(orders));</code></pre>
+<p>For a query of your own, use <code>SqlReportSource.of(dataSource, "select …")</code>. For large tables prefer <code>table</code>, because the database can then use its indexes.</p></section>
+
+<section id="grid"><h2>Let users edit</h2>
+<p><code>InteractiveGrid</code> is the same report with editable cells. Changes wait until Save and are written in one transaction.</p>
+<pre><code>var grid = new InteractiveGrid(orders,
+        SqlRowWriter.table(dataSource, "orders", "id")
+                .columns("customer", "quantity", "unit_price"));
+grid.editor("customer").required().maxLength(60);
+grid.editor("quantity").min(1).defaultValue(() -&gt; 1);
+add(grid);</code></pre>
+<figure><img src="screenshots/16-grid-changes.png" width="1280" height="800" loading="lazy" alt="Grid with a changed cell, a cell with an error and a row marked for deletion"><figcaption>A changed cell, a wrong value and a row to delete, all waiting to be saved.</figcaption></figure>
+<p>A row is saved only if it still has the values the user saw, so nobody overwrites a colleague's work. Use <code>ItemsRowWriter</code> for Java objects. Check in your own code who may save.</p></section>
+
+<section id="filters"><h2>Add smart filters</h2>
+<p>One search field that suggests filters from the data and shows how many rows each would leave.</p>
+<pre><code>var report = new InteractiveReport(orders).setToolbarVisible(false);
+var filters = new SmartFilters(orders, "city", "customer", "total").connect(report);
+filters.filter("total").ranges(500, 1000, 2500);
+add(filters, report);</code></pre>
+<figure><img src="screenshots/19-smart-filters.png" width="1280" height="800" loading="lazy" alt="Search field with suggested filters and row counts above a report"><figcaption>Suggestions with their counts from 1,000,000 orders.</figcaption></figure></section>
+
+<section id="options"><h2>Options</h2>
+<pre><code>new InteractiveReport(tasks)
+        .setReportStore(new JdbcReportStore(dataSource), new ReportUser("ana", true, true))
+        .setPagination(PaginationType.SCROLL)
+        .setDownloadFormats(ExportFormat.CSV, ExportFormat.EXCEL)
+        .setRowLink(row -&gt; "task/" + row.get("id"))
+        .disable(Feature.PIVOT, Feature.SUBSCRIPTION);</code></pre>
+<p>Take the user from your login, because it decides who can change a saved report. Texts are in English and Indonesian and follow the locale of the UI. The <a href="https://github.com/medisa-aris/interactive-report#options">README</a> lists the other options.</p></section>
+
+<section id="speed"><h2>Speed with 1,000,000 rows</h2>
+<p>Measured in a browser from click to new rows, with the production build and an H2 database on one developer PC with 8 processor threads.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Measured times"><table><thead><tr><th>Action</th><th>Time</th></tr></thead><tbody>
+<tr><td>Report: next page</td><td>0.2 s</td></tr><tr><td>Report: search in all text columns</td><td>0.2 s, number of rows after 0.5 s</td></tr><tr><td>Report: group by city with a sum</td><td>0.6 s</td></tr><tr><td>Report: sort by a calculated column, no index</td><td>1.1 s</td></tr><tr><td>Grid: go to the last page</td><td>0.15 s</td></tr><tr><td>Grid: save changes</td><td>0.15 s</td></tr><tr><td>Smart filters: choose a suggestion</td><td>0.2 s, all counts after 0.7 s</td></tr></tbody></table></div>
+<p>To get there, create an index on the first sort column followed by the key.</p></section>
+
+<section id="demo"><h2>Run the demo</h2>
+<p>The demo has made-up tasks and 1,000,000 made-up orders. It needs JDK 21, Maven 3.9 and about 2 GB of memory. The first start takes a few minutes.</p>
+<pre><code>mvn install -DskipTests
+cd interactive-report-demo
+mvn spring-boot:run</code></pre>
+<p>Then open <code>http://localhost:8080</code>.</p></section>
+
+<section id="limits"><h2>Limits</h2><ul>
+<li>SQL is tested on H2. The Oracle dialect exists but has never run on an Oracle database. Other databases are not supported yet.</li>
+<li>Java objects are filtered in memory, about 1 second per step for 1,000,000 objects.</li>
+<li>Downloads stop at 50,000 rows unless you change <code>maxExportRows</code>.</li>
+<li>The grid cannot select ranges of cells, paste from a spreadsheet or show master-detail grids.</li></ul>
+<p>Found a problem? <a href="https://github.com/medisa-aris/interactive-report/issues">Report it on GitHub</a>.</p></section>
+</main></div>
+<footer><p>Made by Medisa Aris under the <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>. An independent project, not affiliated with or endorsed by Vaadin Ltd or Oracle. Oracle and APEX are trademarks of Oracle; Vaadin is a trademark of Vaadin Ltd.</p></footer>
+<script>
+const data=[["Public website","Build data model","On hold",3400],["Public website","Write help pages","Open",900],["Public website","Choose hosting","Closed",450],["Bug tracker","Import old tickets","Open",3900],["Bug tracker","Design the board","Closed",1200],["Bug tracker","Train the team","Pending",1500]];
+const form=document.getElementById('chips'),body=document.getElementById('rows'),num=n=>n.toLocaleString('en-US');
+function row(cells,cls){const r=body.insertRow();r.className=cls||'';cells.forEach((c,i)=>{const d=r.insertCell();d.textContent=typeof c==='number'?num(c):c;if(i===3)d.className='n'})}
+function draw(){const on=n=>form.elements[n].checked;body.replaceChildren();const rows=data.filter(r=>!on('filter')||r[2]!=='Closed');
+const groups=on('group')?[...new Set(rows.map(r=>r[0]))].map(g=>[g,rows.filter(r=>r[0]===g)]):[[null,rows]];
+for(const[g,list]of groups){if(g){const r=body.insertRow();r.className='group';const d=r.insertCell();d.colSpan=4;d.textContent='Project: '+g}
+list.forEach(r=>row(g?['',...r.slice(1)]:r,on('mark')&&r[3]>3000?'mark':''));if(on('sum'))row(['Sum','','',list.reduce((a,r)=>a+r[3],0)],'sum')}
+document.getElementById('count').textContent=`${rows.length} of ${data.length} tasks`}
+form.addEventListener('change',draw);draw();
+document.querySelectorAll('main pre').forEach(p=>{const w=document.createElement('div');w.className='code';p.replaceWith(w);const b=document.createElement('button');b.type='button';b.textContent='Copy';b.onclick=async()=>{try{await navigator.clipboard.writeText(p.textContent);b.textContent='Copied'}catch{b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1500)};w.append(b,p);p.tabIndex=0});
+</script>
+</body></html>

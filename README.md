@@ -8,6 +8,8 @@ chart, group, pivot, save and download. It follows the Interactive Reports of Or
 
 ![Report with a filter, highlight, computed column, control break and totals](screenshots/06-control-break.png)
 
+**[Guide with examples](https://medisa-aris.github.io/interactive-report/)** | Vaadin 25.4, Java 21 | Apache License 2.0
+
 ## Try the demo
 
 You need JDK 21 and Maven 3.9. The first start takes a few minutes, because Vaadin downloads Node.js, builds the
@@ -41,12 +43,12 @@ save public reports, **Citra** only private ones.
 <dependency>
   <groupId>org.vaadin.addons.interactivereport</groupId>
   <artifactId>interactive-report-addon</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.0.0</version>
 </dependency>
 ```
 
-Run `mvn install` in this project first, because the add-on is not published anywhere. With Spring Boot, add
-`org.vaadin` to `vaadin.allowed-packages`.
+Version 1.0.0 is not in the Vaadin Directory yet. Until then run `mvn install -pl interactive-report-addon -DskipTests`
+in this project first. If your Spring Boot application sets `vaadin.allowed-packages`, add `org.vaadin` to it.
 
 ### Java objects
 
@@ -274,3 +276,11 @@ rows, totals and suggestions.
 mvn verify                        # all tests
 mvn -Pproduction package          # production jar of the demo
 ```
+
+To make the ZIP for the Vaadin Directory, run `mvn clean package -Pdirectory` in `interactive-report-addon`. It is written
+to `target/interactive-report-addon-<version>.zip`.
+
+## License
+
+[Apache License 2.0](LICENSE). An independent project, not affiliated with or endorsed by Vaadin Ltd or Oracle. Oracle
+and APEX are trademarks of Oracle; Vaadin is a trademark of Vaadin Ltd.

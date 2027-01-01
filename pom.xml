@@ -5,7 +5,7 @@
 
   <groupId>org.vaadin.addons.interactivereport</groupId>
   <artifactId>interactive-report-parent</artifactId>
-  <version>1.0.0-SNAPSHOT</version>
+  <version>1.0.0</version>
   <packaging>pom</packaging>
   <name>Interactive Report</name>
   <description>Oracle APEX style interactive reports for Vaadin Flow</description>
@@ -20,8 +20,6 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <vaadin.version>25.4.1</vaadin.version>
     <spring-boot.version>4.2.1</spring-boot.version>
-    <poi.version>6.0.1</poi.version>
-    <openpdf.version>3.0.8</openpdf.version>
   </properties>
 
   <dependencyManagement>
@@ -39,16 +37,6 @@
         <version>${spring-boot.version}</version>
         <type>pom</type>
         <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.poi</groupId>
-        <artifactId>poi-ooxml</artifactId>
-        <version>${poi.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.github.librepdf</groupId>
-        <artifactId>openpdf</artifactId>
-        <version>${openpdf.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
