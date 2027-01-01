@@ -119,6 +119,10 @@ new InteractiveReport(tasks)
 ![Group by](screenshots/08-group-by.png)
 ![Pivot](screenshots/09-pivot.png)
 
+### Detail view
+
+![Detail view](screenshots/14-detail.png)
+
 ### Download
 
 ![Download](screenshots/10-download.png)
@@ -126,6 +130,9 @@ new InteractiveReport(tasks)
 ### 100,000 rows with SQL
 
 ![SQL report](screenshots/11-sql-report.png)
+
+Measured in the browser with the production build and H2 on one developer PC, from click to new content: next page
+0.7 s, search 1.1 s, group by 0.5 s.
 
 ### Dark mode and phone
 

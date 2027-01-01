@@ -1,5 +1,6 @@
 package org.vaadin.addons.interactivereport.ui.internal;
 
+import com.vaadin.flow.component.AttachEvent;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.Composite;
 import com.vaadin.flow.component.button.Button;
@@ -59,6 +60,16 @@ class ColumnHeaderMenu extends Composite<Button> {
                 }
             });
         }
+    }
+
+    /** Grid does not drag a column whose heading has focus, so the button takes focus on click, not on press. */
+    @Override
+    protected void onAttach(AttachEvent event) {
+        super.onAttach(event);
+        getElement().executeJs("""
+                this.addEventListener('mousedown', e => e.preventDefault());
+                this.addEventListener('click', () => this.focus({focusVisible: false}), true);
+                """);
     }
 
     private java.util.Optional<Sort> sort() {

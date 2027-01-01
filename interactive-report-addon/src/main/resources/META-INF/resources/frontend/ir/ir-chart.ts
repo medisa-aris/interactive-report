@@ -40,7 +40,8 @@ class IrChart extends LitElement {
   declare _active: number;
 
   private resizeObserver = new ResizeObserver(([entry]) => {
-    this._width = Math.floor(entry.contentRect.width);
+    // Drawing in the next frame keeps the browser from reporting a resize loop.
+    requestAnimationFrame(() => (this._width = Math.floor(entry.contentRect.width)));
   });
 
   constructor() {

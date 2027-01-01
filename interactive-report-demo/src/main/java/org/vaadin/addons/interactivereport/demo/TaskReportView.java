@@ -39,7 +39,7 @@ public class TaskReportView extends Main implements BeforeEnterObserver {
 
     private static Div card(ReportRow row) {
         ValueFormatter formatter = new ValueFormatter(java.util.Locale.ENGLISH);
-        Div card = new Div(new H3(String.valueOf(row.get("taskname"))), new Span(String.valueOf(row.get("project"))),
+        Div card = new Div(new H3(String.valueOf(row.get("taskName"))), new Span(String.valueOf(row.get("project"))),
                 new Span(row.get("status") + " · " + formatter.format(row.get("cost"), "#,##0") + " of "
                         + formatter.format(row.get("budget"), "#,##0")));
         card.addClassName("demo-card");

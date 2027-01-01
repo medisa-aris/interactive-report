@@ -108,6 +108,9 @@ def main():
         shot(page, "10-download")
 
         shot(open_page("orders"), "11-sql-report")
+        page = open_page()
+        page.get_by_role("button", name="View detail").click()
+        shot(page, "14-detail")
         shot(open_page(color_scheme="dark"), "12-dark")
         shot(open_page(viewport={"width": 390, "height": 800}), "13-phone")
         browser.close()

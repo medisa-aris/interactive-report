@@ -14,7 +14,11 @@ public record ReportRow(Map<String, Object> values, Object item) {
         values = Collections.unmodifiableMap(values);
     }
 
+    /** The value of a column. An unknown id is an error, because null would look like an empty value. */
     public Object get(String column) {
+        if (!values.containsKey(column)) {
+            throw new IllegalArgumentException("No column " + column + " in " + values.keySet());
+        }
         return values.get(column);
     }
 }
