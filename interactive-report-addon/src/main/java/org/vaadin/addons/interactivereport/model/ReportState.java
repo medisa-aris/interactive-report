@@ -15,6 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
  * @param columns          ids of the displayed columns, in order
  * @param widths           column widths set by dragging, in pixels
  * @param flashbackMinutes show the data as it was this many minutes ago, or null for current data
+ * @param frozenColumn     this column and those before it stay in place while scrolling sideways, or null
+ * @param stretch          whether the columns fill the available width; null lets only text columns grow
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ReportState(
@@ -31,7 +33,9 @@ public record ReportState(
         Pivot pivot,
         ViewMode view,
         int rowsPerPage,
-        Integer flashbackMinutes) {
+        Integer flashbackMinutes,
+        String frozenColumn,
+        Boolean stretch) {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -53,7 +57,7 @@ public record ReportState(
     }
 
     public static ReportState of(List<String> columns) {
-        return new ReportState(columns, null, null, null, null, null, null, null, null, null, null, null, 0, null);
+        return new ReportState(columns, null, null, null, null, null, null, null, null, null, null, null, 0, null, null, null);
     }
 
     public String toJson() {
@@ -66,59 +70,70 @@ public record ReportState(
 
     public ReportState withColumns(List<String> v) {
         return new ReportState(v, widths, filters, sorts, breaks, highlights, computations, aggregates, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withWidth(String column, int width) {
         Map<String, Integer> map = new LinkedHashMap<>(widths);
         map.put(column, width);
         return new ReportState(columns, map, filters, sorts, breaks, highlights, computations, aggregates, chart,
-                groupBy, pivot, view, rowsPerPage, flashbackMinutes);
+                groupBy, pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withFilters(List<Filter> v) {
         return new ReportState(columns, widths, v, sorts, breaks, highlights, computations, aggregates, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withSorts(List<Sort> v) {
         return new ReportState(columns, widths, filters, v, breaks, highlights, computations, aggregates, chart,
-                groupBy, pivot, view, rowsPerPage, flashbackMinutes);
+                groupBy, pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withBreaks(List<ControlBreak> v) {
         return new ReportState(columns, widths, filters, sorts, v, highlights, computations, aggregates, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withHighlights(List<Highlight> v) {
         return new ReportState(columns, widths, filters, sorts, breaks, v, computations, aggregates, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withComputations(List<Computation> v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, v, aggregates, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withAggregates(List<Aggregate> v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, v, chart, groupBy,
-                pivot, view, rowsPerPage, flashbackMinutes);
+                pivot, view, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withChart(ChartSpec v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, v,
-                groupBy, pivot, viewWithout(ViewMode.CHART, v), rowsPerPage, flashbackMinutes);
+                groupBy, pivot, viewWithout(ViewMode.CHART, v), rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withGroupBy(GroupBy v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart, v,
-                pivot, viewWithout(ViewMode.GROUP_BY, v), rowsPerPage, flashbackMinutes);
+                pivot, viewWithout(ViewMode.GROUP_BY, v), rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withPivot(Pivot v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
-                groupBy, v, viewWithout(ViewMode.PIVOT, v), rowsPerPage, flashbackMinutes);
+                groupBy, v, viewWithout(ViewMode.PIVOT, v), rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     private ViewMode viewWithout(ViewMode mode, Object definition) {
@@ -127,17 +142,30 @@ public record ReportState(
 
     public ReportState withView(ViewMode v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
-                groupBy, pivot, v, rowsPerPage, flashbackMinutes);
+                groupBy, pivot, v, rowsPerPage, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withRowsPerPage(int v) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
-                groupBy, pivot, view, v, flashbackMinutes);
+                groupBy, pivot, view, v, flashbackMinutes, frozenColumn,
+                stretch);
     }
 
     public ReportState withFlashback(Integer minutes) {
         return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
-                groupBy, pivot, view, rowsPerPage, minutes);
+                groupBy, pivot, view, rowsPerPage, minutes, frozenColumn, stretch);
+    }
+
+    /** Freezes the columns up to and including this one; null releases them. */
+    public ReportState withFrozenColumn(String column) {
+        return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
+                groupBy, pivot, view, rowsPerPage, flashbackMinutes, column, stretch);
+    }
+
+    public ReportState withStretch(Boolean v) {
+        return new ReportState(columns, widths, filters, sorts, breaks, highlights, computations, aggregates, chart,
+                groupBy, pivot, view, rowsPerPage, flashbackMinutes, frozenColumn, v);
     }
 
     public ReportState addFilter(Filter filter) {

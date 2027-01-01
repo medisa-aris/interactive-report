@@ -34,6 +34,18 @@ public interface ReportDataSource {
     /** Passes up to {@code limit} rows to the consumer without keeping them in memory. */
     void forEach(ReportQuery query, long limit, Consumer<ReportRow> consumer);
 
+    /**
+     * The most frequent values of a column.
+     *
+     * @return pairs of value and number of rows, most frequent first
+     */
+    List<Object[]> topValues(ReportQuery query, String column, int limit);
+
+    /** Whether it pays to run several queries at the same time. */
+    default boolean parallel() {
+        return false;
+    }
+
     /** Whether {@link ReportQuery#asOf()} is honoured. */
     default boolean supportsFlashback() {
         return false;

@@ -96,6 +96,14 @@ class ColumnHeaderMenu extends Composite<Button> {
                 return s.withBreaks(breaks);
             })));
         }
+        if (ctx.grid() && ctx.has(Feature.AGGREGATE)) {
+            tools.add(tool(VaadinIcon.PLUS_MINUS, "menu.aggregate", false, () -> new AggregateDialog(ctx).open()));
+        }
+        if (ctx.has(Feature.FREEZE)) {
+            boolean frozen = column.id().equals(ctx.state().frozenColumn());
+            tools.add(tool(VaadinIcon.LOCK, frozen ? "column.unfreeze" : "column.freeze", frozen,
+                    () -> ctx.tryChange(s -> s.withFrozenColumn(frozen ? null : column.id()))));
+        }
         Div menu = Ui.div("ir-heading-menu", tools);
         if (column.helpText() != null) {
             menu.add(new Paragraph(column.helpText()));

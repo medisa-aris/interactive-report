@@ -53,6 +53,7 @@ public final class SqlReportSource implements ReportDataSource {
     private final String sql;
     private final List<String> paramNames = new ArrayList<>();
     private final Map<String, Object> paramValues;
+    private boolean parallel = true;
     /** Column id to the quoted name in the query. */
     private final Map<String, String> names = new LinkedHashMap<>();
     private final Map<String, ColumnType> types = new LinkedHashMap<>();
@@ -149,6 +150,20 @@ public final class SqlReportSource implements ReportDataSource {
     @Override
     public List<SourceColumn> columns() {
         return types.entrySet().stream().map(e -> new SourceColumn(e.getKey(), e.getValue())).toList();
+    }
+
+    /**
+     * Runs one query at a time. Use this when your data source depends on the thread of the request, for example to
+     * choose a tenant.
+     */
+    public SqlReportSource sequential() {
+        parallel = false;
+        return this;
+    }
+
+    @Override
+    public boolean parallel() {
+        return parallel;
     }
 
     @Override
@@ -300,6 +315,20 @@ public final class SqlReportSource implements ReportDataSource {
                             : resultType(query, measures.get(i - keys.size())));
                 }
                 result.add(row);
+            }
+        });
+        return result;
+    }
+
+    @Override
+    public List<Object[]> topValues(ReportQuery query, String column, int limit) {
+        SqlRenderer r = from(renderer(query).raw("select ").column(column).raw(", count(*)"), query)
+                .raw(" group by ").column(column).raw(" order by 2 desc, 1 asc nulls last fetch first ? rows only")
+                .param(limit);
+        List<Object[]> result = new ArrayList<>();
+        execute(r, rs -> {
+            while (rs.next()) {
+                result.add(new Object[] {value(rs, 1, typeOf(query, column)), value(rs, 2, ColumnType.NUMBER)});
             }
         });
         return result;

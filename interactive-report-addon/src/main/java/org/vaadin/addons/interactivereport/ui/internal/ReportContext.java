@@ -19,6 +19,11 @@ public interface ReportContext {
 
     ReportMessages messages();
 
+    /** Whether this is an interactive grid, which offers a little more than a report. */
+    default boolean grid() {
+        return false;
+    }
+
     boolean has(Feature feature);
 
     /**

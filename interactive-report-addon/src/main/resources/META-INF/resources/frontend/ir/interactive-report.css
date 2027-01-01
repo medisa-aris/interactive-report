@@ -492,3 +492,184 @@ vaadin-button.ir-heading {
     height: 170px;
   }
 }
+
+/* Interactive grid */
+.ir-toolbar-editing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ir-toolbar-editing:empty {
+  display: none;
+}
+.ir-toolbar-editing [aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ir-accent) 16%, transparent);
+}
+.ir-group-heading {
+  display: block;
+  text-align: center;
+  font-weight: 600;
+  color: var(--ir-quiet);
+}
+.ir-grid::part(ir-new) {
+  background: color-mix(in srgb, light-dark(#2e9e5b, #4cc27d) 12%, var(--ir-card));
+}
+.ir-grid::part(ir-deleted) {
+  background: color-mix(in srgb, light-dark(#c9252d, #ff7a80) 12%, var(--ir-card));
+  text-decoration: line-through;
+}
+/* A corner marks a changed cell, so that colour is not the only sign. */
+.ir-grid::part(ir-changed) {
+  background-image: linear-gradient(225deg, var(--ir-accent) 6px, transparent 6px);
+}
+.ir-grid::part(ir-invalid) {
+  box-shadow: inset 0 0 0 2px light-dark(#c9252d, #ff7a80);
+}
+.ir-grid::part(ir-bad-row) {
+  background: color-mix(in srgb, light-dark(#c9252d, #ff7a80) 8%, var(--ir-card));
+}
+.ir-cell-field {
+  width: 100%;
+  min-width: 0;
+  --vaadin-input-field-padding: 2px 6px;
+}
+.ir-pagination-note {
+  margin-inline-end: auto;
+  color: var(--ir-quiet);
+}
+.ir-page {
+  min-width: 32px;
+  padding: 0 6px;
+}
+.ir-page[aria-current] {
+  background: color-mix(in srgb, var(--ir-accent) 16%, transparent);
+}
+.ir-fill > * {
+  width: 100%;
+}
+
+/* Smart filters */
+.ir-smart {
+  --ir-accent: var(--aura-accent-text-color, var(--lumo-primary-text-color, #1a62c4));
+  --ir-line: var(--vaadin-border-color, light-dark(#b9b9b9, #5a5a5a));
+  --ir-quiet: var(--vaadin-text-color-secondary, light-dark(#5c5c5c, #a8a8a8));
+  --ir-soft: var(--vaadin-background-container, light-dark(#f4f4f4, #262626));
+  --ir-card: var(--vaadin-background-color, light-dark(#fff, #191919));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.ir-smart-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 3px 8px 3px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--ir-line);
+  border-radius: var(--vaadin-radius-m, 8px);
+  background: var(--ir-card);
+}
+.ir-smart-field:focus-within {
+  outline: 2px solid var(--ir-accent);
+  outline-offset: -1px;
+}
+.ir-smart-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ir-quiet);
+}
+.ir-smart-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.ir-smart-tokens:empty {
+  display: none;
+}
+.ir-smart-token {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding-inline: 6px 2px;
+  border-radius: var(--vaadin-radius-s, 6px);
+  background: color-mix(in srgb, var(--ir-accent) 14%, var(--ir-card));
+  font-size: 0.875rem;
+}
+.ir-smart-token vaadin-button {
+  min-width: 0;
+  min-height: 0;
+  height: 28px;
+  padding: 0 4px;
+  color: inherit;
+  font: inherit;
+}
+.ir-smart-input {
+  flex: 1 1 140px;
+  min-width: 90px;
+}
+.ir-smart-input::part(input-field) {
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+}
+.ir-smart-input::part(toggle-button) {
+  display: none;
+}
+.ir-smart-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ir-smart-item > span {
+  flex: 1;
+}
+.ir-smart-item vaadin-icon {
+  width: 14px;
+  height: 14px;
+}
+.ir-smart-item small,
+.ir-smart-count {
+  color: var(--vaadin-text-color-secondary, #666);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.ir-smart-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 32px;
+  transition: opacity 0.15s;
+}
+.ir-smart-suggestions.ir-busy {
+  opacity: 0.5;
+}
+.ir-smart-suggestions vaadin-button {
+  min-height: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-weight: 400;
+}
+.ir-smart-chip {
+  display: flex;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+.ir-smart-column {
+  color: var(--ir-quiet);
+}
+.ir-smart-choice {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 180px;
+}
+.ir-smart-chooser vaadin-checkbox-group::part(group-field) {
+  max-height: 260px;
+  overflow: auto;
+}

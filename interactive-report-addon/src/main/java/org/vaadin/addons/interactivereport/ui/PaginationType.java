@@ -6,6 +6,8 @@ public enum PaginationType {
     X_TO_Y,
     /** "1 - 15 of 500" */
     X_TO_Y_OF_Z,
+    /** Page numbers, with buttons for the first and last page. */
+    PAGES,
     /** One long list that loads rows while scrolling. With control breaks the report uses pages instead. */
     SCROLL
 }

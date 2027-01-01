@@ -17,7 +17,7 @@ public final class ReportDefinition {
     private final ReportDataSource source;
     private final Map<String, ReportColumn> columns = new LinkedHashMap<>();
     private List<String> rowKey = List.of();
-    private long maxRows = 1_000_000;
+    private long maxRows = 10_000_000;
     private int maxExportRows = 50_000;
     private ReportState initialState;
 
@@ -67,6 +67,11 @@ public final class ReportDefinition {
         }
         rowKey = List.of(ids);
         return this;
+    }
+
+    /** The columns given to {@link #rowKey}. */
+    public List<String> keyColumns() {
+        return rowKey;
     }
 
     List<String> tieBreakers() {

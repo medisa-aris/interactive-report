@@ -20,9 +20,11 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import org.vaadin.addons.interactivereport.engine.Parallel;
 import org.vaadin.addons.interactivereport.engine.ReportDefinition;
 import org.vaadin.addons.interactivereport.engine.ReportEngine;
 import org.vaadin.addons.interactivereport.engine.ReportException;
+import org.vaadin.addons.interactivereport.engine.Restriction;
 import org.vaadin.addons.interactivereport.export.ExportFormat;
 import org.vaadin.addons.interactivereport.mail.ReportMailer;
 import org.vaadin.addons.interactivereport.mail.SubscriptionService;
@@ -60,10 +62,11 @@ import org.vaadin.addons.interactivereport.ui.internal.TableView;
 @CssImport("./ir/interactive-report.css")
 public class InteractiveReport extends Composite<Div> implements HasSize, HasStyle {
 
-    private final transient ReportEngine engine;
-    private final transient Context context = new Context();
-    private final Set<Feature> disabled = EnumSet.of(Feature.ROWS_PER_PAGE_SELECTOR);
-    private final ReportGridView.Options gridOptions = new ReportGridView.Options();
+    final transient ReportEngine engine;
+    final transient ReportContext context = new Context();
+    private final Set<Feature> disabled = EnumSet.of(Feature.ROWS_PER_PAGE_SELECTOR, Feature.REFRESH, Feature.FREEZE,
+            Feature.STRETCH);
+    final ReportGridView.Options gridOptions = new ReportGridView.Options();
     private final List<Component> toolbarComponents = new ArrayList<>();
     private final transient List<Consumer<ReportState>> stateListeners = new ArrayList<>();
 
@@ -75,11 +78,11 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
     private transient SubscriptionService subscriptions;
     private transient Function<ReportRow, Component> detailRenderer;
     private transient List<Filter> urlFilters = List.of();
-    private transient ReportMessages messages;
+    transient ReportMessages messages;
 
     private ReportState state;
     private transient SavedReport current;
-    private long offset;
+    long offset;
     /** Position of the row in the single row view, or -1. */
     private long singleRow = -1;
     private long singleRowCount;
@@ -87,7 +90,8 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
     private ReportToolbar toolbar;
     private FilterChipBar chips;
     private ReportGridView gridView;
-    private PaginationBar paginationBar;
+    PaginationBar paginationBar;
+    private boolean toolbarVisible = true;
     private final Div view = new Div();
 
     public InteractiveReport(ReportDefinition definition) {
@@ -230,8 +234,26 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         }
     }
 
+    /**
+     * Conditions from outside the report, such as those of {@link SmartFilters}. Users do not see them in the report,
+     * and they are not part of saved reports.
+     */
+    public void setRestrictions(List<Restriction> value) {
+        engine.setRestrictions(value);
+        offset = 0;
+        singleRow = -1;
+        refresh();
+    }
+
+    /** Hides the search bar and the filters below it, for a report that is controlled from outside. */
+    public InteractiveReport setToolbarVisible(boolean visible) {
+        toolbarVisible = visible;
+        return this;
+    }
+
     /** Loads the data again. */
     public void refresh() {
+        engine.dataChanged();
         if (toolbar != null) {
             renderSafely();
         }
@@ -253,6 +275,7 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         }
         toolbar = new ReportToolbar(context, new ToolbarActions());
         toolbar.setEndComponents(toolbarComponents);
+        prepareToolbar(toolbar);
         chips = new FilterChipBar(context);
         gridView = new ReportGridView(context, gridOptions, s -> {
             state = s;
@@ -266,6 +289,18 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         renderSafely();
     }
 
+    /** Lets the interactive grid add its buttons. */
+    void prepareToolbar(ReportToolbar bar) {
+    }
+
+    /** Lets the interactive grid update its buttons before each rendering. */
+    void beforeRender() {
+    }
+
+    List<ReportToolbar.Entry> selectionMenu() {
+        return List.of();
+    }
+
     private ReportState startState() {
         return savedReports == null ? engine.definition().initialState()
                 : savedReports.primary().map(SavedReport::state).orElseGet(engine.definition()::initialState);
@@ -277,7 +312,7 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
 
     // ---- rendering ----
 
-    private void renderSafely() {
+    final void renderSafely() {
         try {
             render();
         } catch (ReportException e) {
@@ -291,9 +326,13 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
 
     private void render() {
         boolean single = singleRow >= 0;
-        toolbar.setVisible(!single);
+        beforeRender();
+        toolbar.setVisible(toolbarVisible && !single);
         toolbar.refresh();
         chips.refresh(current, this::renameReport, () -> openReport(null));
+        if (!toolbarVisible) {
+            chips.setVisible(false);
+        }
         if (single) {
             chips.setVisible(false);
             replaceView(new SingleRowView(context, singleRow, singleRowCount, i -> {
@@ -329,7 +368,7 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
     private void renderRows(boolean detail) {
         if (!detail && pagination == PaginationType.SCROLL && state.activeBreaks().isEmpty()) {
             long count = engine.count(state);
-            if (count == 0) {
+            if (count == 0 && !hasNewRows()) {
                 showEmpty();
                 return;
             }
@@ -339,12 +378,12 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
             return;
         }
         int size = state.rowsPerPage();
-        List<ReportRow> rows = engine.fetch(state, offset, size + 1);
+        List<ReportRow> rows = fetchPage(size);
         if (rows.isEmpty() && offset > 0) {
             offset = 0;
-            rows = engine.fetch(state, 0, size + 1);
+            rows = fetchPage(size);
         }
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && (detail || !hasNewRows())) {
             showEmpty();
             return;
         }
@@ -365,7 +404,34 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         if (total == engine.definition().maxRows()) {
             view.add(new Paragraph(messages.get("report.maxRows", total)));
         }
-        paginationBar.show(offset, page.size(), hasNext, total);
+        if (pagination == PaginationType.PAGES) {
+            paginationBar.showPages(offset, page.size(), total);
+        } else {
+            paginationBar.show(offset, page.size(), hasNext, total);
+        }
+    }
+
+    /**
+     * Reads one row more than the page needs, to know whether there is a next page. The rows are counted at the same
+     * time, because on a large table both take a moment.
+     */
+    private List<ReportRow> fetchPage(int size) {
+        if (pagination == PaginationType.X_TO_Y) {
+            return engine.fetch(state, offset, size + 1);
+        }
+        if (offset > 0) {
+            return engine.fetch(state, offset, size + 1, engine.count(state));
+        }
+        ReportState s = state;
+        List<Object> both = Parallel.run(engine.definition().source(),
+                List.of(() -> engine.fetch(s, 0, size + 1), () -> engine.count(s)));
+        @SuppressWarnings("unchecked")
+        List<ReportRow> rows = (List<ReportRow>) both.getFirst();
+        return rows;
+    }
+
+    private boolean hasNewRows() {
+        return gridOptions.editing != null && gridOptions.editing.hasNewRows();
     }
 
     private void showEmpty() {
@@ -375,7 +441,7 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         paginationBar.clear();
     }
 
-    private void openRow(long index) {
+    final void openRow(long index) {
         singleRowCount = engine.count(state);
         singleRow = index;
         renderSafely();
@@ -415,6 +481,11 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         @Override
         public ReportMessages messages() {
             return messages;
+        }
+
+        @Override
+        public boolean grid() {
+            return gridOptions.editing != null;
         }
 
         @Override
@@ -504,6 +575,16 @@ public class InteractiveReport extends Composite<Div> implements HasSize, HasSty
         @Override
         public void subscribe() {
             new SubscriptionDialog(context, subscriptions, savedReports.user().id(), downloadFormats).open();
+        }
+
+        @Override
+        public void refreshData() {
+            refresh();
+        }
+
+        @Override
+        public List<ReportToolbar.Entry> selectionMenu() {
+            return InteractiveReport.this.selectionMenu();
         }
 
         @Override

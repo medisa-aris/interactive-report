@@ -6,6 +6,7 @@ import com.vaadin.flow.component.grid.ColumnTextAlign;
 import com.vaadin.flow.component.grid.FooterRow;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.Grid.Column;
+import com.vaadin.flow.component.grid.HeaderRow;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.data.provider.DataProvider;
@@ -45,10 +46,12 @@ public class ReportGridView extends Composite<Div> {
         public transient java.util.function.BiConsumer<ReportRow, Long> onLink;
         public boolean linkVisible = true;
         public transient Map<String, Function<ReportRow, Component>> renderers = new HashMap<>();
+        /** Row menu, selection and unsaved changes of an interactive grid; null in a report. */
+        public transient GridEditing editing;
     }
 
     private record Structure(List<ColumnInfo> columns, Map<String, Integer> widths, List<Sort> sorts,
-            boolean link, boolean lazy) {
+            boolean link, boolean lazy, String frozen, Boolean stretch) {
     }
 
     private final transient ReportContext ctx;
@@ -80,7 +83,10 @@ public class ReportGridView extends Composite<Div> {
         List<String> breaks = state.activeBreaks();
         ReportEngine.Highlighter highlighter = engine.highlighter(state);
         Map<List<Object>, List<Object>> totals = engine.breakTotals(state, rows);
-        List<GridRow> lines = new ArrayList<>();
+        List<GridRow> lines = new ArrayList<>(newRows());
+        if (!breaks.isEmpty() && !lines.isEmpty()) {
+            lines.addFirst(new GridRow.Break(-2, ctx.t("grid.newRows")));
+        }
         List<Object> current = null;
         for (int i = 0; i < rows.size(); i++) {
             ReportRow row = rows.get(i);
@@ -118,17 +124,21 @@ public class ReportGridView extends Composite<Div> {
         ReportEngine.Highlighter highlighter = engine.highlighter(state);
         grid.setAllRowsVisible(false);
         grid.setHeight("70vh");
+        List<GridRow.Data> added = newRows();
         grid.setItems(DataProvider.fromCallbacks(q -> {
-            List<ReportRow> rows = engine.fetch(state, q.getOffset(), q.getLimit());
-            List<GridRow> lines = new ArrayList<>();
-            for (ReportRow row : rows) {
-                lines.add(new GridRow.Data(q.getOffset() + lines.size(), row, highlighter.match(row)));
+            List<GridRow> lines = new ArrayList<>(added.stream().skip(q.getOffset()).limit(q.getLimit()).toList());
+            int missing = q.getLimit() - lines.size();
+            long from = Math.max(0, q.getOffset() - added.size());
+            if (missing > 0) {
+                for (ReportRow row : engine.fetch(state, from, missing, count)) {
+                    lines.add(new GridRow.Data(from++, row, highlighter.match(row)));
+                }
             }
             return lines.stream();
         }, q -> {
             q.getOffset();
             q.getLimit();
-            return count;
+            return count + added.size();
         }));
         while (!grid.getFooterRows().isEmpty()) {
             grid.removeFooterRow(grid.getFooterRows().getFirst());
@@ -138,6 +148,10 @@ public class ReportGridView extends Composite<Div> {
             t.values().forEach((id, text) -> footer.getCell(grid.getColumnByKey(id))
                     .setText(t.function() + " " + text));
         }
+    }
+
+    private List<GridRow.Data> newRows() {
+        return options.editing == null ? List.of() : options.editing.newRows();
     }
 
     private List<GridRow.Total> totalRows(String key, List<Object> values, boolean grand) {
@@ -169,7 +183,7 @@ public class ReportGridView extends Composite<Div> {
         formatter = ctx.formatter();
         updateHighlightStyle(state.highlights());
         Structure wanted = new Structure(ctx.engine().displayed(state), state.widths(), state.sorts(),
-                options.linkVisible, lazy);
+                options.linkVisible, lazy, state.frozenColumn(), state.stretch());
         if (grid != null && wanted.equals(structure)) {
             return;
         }
@@ -184,8 +198,9 @@ public class ReportGridView extends Composite<Div> {
         grid.setSelectionMode(Grid.SelectionMode.NONE);
         grid.setColumnReorderingAllowed(true);
         grid.setPartNameGenerator(row -> switch (row) {
-            case GridRow.Data d -> d.highlights().stream().filter(Highlight::wholeRow).findFirst()
-                    .map(h -> "hl-" + h.id()).orElse(null);
+            case GridRow.Data d -> parts(d.highlights().stream().filter(Highlight::wholeRow).findFirst()
+                    .map(h -> "hl-" + h.id()).orElse(null),
+                    options.editing == null ? null : options.editing.rowPart(d.row()));
             case GridRow.Break b -> "ir-break";
             case GridRow.Total t -> t.grand() ? "ir-total ir-grand-total" : "ir-total";
         });
@@ -197,6 +212,11 @@ public class ReportGridView extends Composite<Div> {
             addColumn(c, first);
             first = false;
         }
+        freeze(state.frozenColumn());
+        groupHeadings();
+        if (options.editing != null) {
+            options.editing.install(grid, structure.columns());
+        }
         grid.addColumnReorderListener(e -> reordered(e.getColumns()));
         grid.addColumnResizeListener(e -> {
             String width = e.getResizedColumn().getWidth();
@@ -206,6 +226,52 @@ public class ReportGridView extends Composite<Div> {
             }
         });
         getContent().add(grid);
+    }
+
+    private static String parts(String a, String b) {
+        return a == null ? b : b == null ? a : a + " " + b;
+    }
+
+    /** Keeps the columns up to this one in place. */
+    private void freeze(String last) {
+        if (structure.columns().stream().noneMatch(c -> c.id().equals(last))) {
+            return;
+        }
+        for (ColumnInfo c : structure.columns()) {
+            grid.getColumnByKey(c.id()).setFrozen(true);
+            if (c.id().equals(last)) {
+                return;
+            }
+        }
+    }
+
+    /** A second heading above neighbouring columns of the same group. */
+    private void groupHeadings() {
+        List<ColumnInfo> columns = structure.columns();
+        if (columns.stream().allMatch(c -> group(c) == null)) {
+            return;
+        }
+        HeaderRow row = grid.prependHeaderRow();
+        int i = 0;
+        while (i < columns.size()) {
+            String group = group(columns.get(i));
+            int end = i + 1;
+            while (end < columns.size() && group != null && group.equals(group(columns.get(end)))) {
+                end++;
+            }
+            if (group != null) {
+                HeaderRow.HeaderCell[] cells = columns.subList(i, end).stream()
+                        .map(c -> row.getCell(grid.getColumnByKey(c.id()))).toArray(HeaderRow.HeaderCell[]::new);
+                Span heading = new Span(group);
+                heading.addClassName("ir-group-heading");
+                (cells.length == 1 ? cells[0] : row.join(cells)).setComponent(heading);
+            }
+            i = end;
+        }
+    }
+
+    private String group(ColumnInfo c) {
+        return c.computed() ? null : ctx.engine().definition().column(c.id()).group();
     }
 
     /** Columns that are not on screen, such as those of a control break, go to the end. */
@@ -219,7 +285,9 @@ public class ReportGridView extends Composite<Div> {
     private void addLinkColumn() {
         LitRenderer<GridRow> renderer = LitRenderer.<GridRow>of("""
                 ${item.k === 'd'
-                  ? item.h
+                  ? item.m
+                    ? html`<button class="ir-link" @click=${(e) => window.Vaadin.InteractiveGrid.menu(e)} aria-haspopup="menu" aria-label=${item.a}><vaadin-icon icon="vaadin:menu"></vaadin-icon></button>`
+                    : item.h
                     ? html`<a class="ir-link" href=${item.h} aria-label=${item.a}><vaadin-icon icon="vaadin:edit"></vaadin-icon></a>`
                     : html`<button class="ir-link" @click=${open} aria-label=${item.a}><vaadin-icon icon="vaadin:edit"></vaadin-icon></button>`
                   : html`<span class=${item.c}>${item.t}</span>`}
@@ -227,7 +295,8 @@ public class ReportGridView extends Composite<Div> {
                 .withProperty("k", r -> r instanceof GridRow.Data ? "d" : "b")
                 .withProperty("h", r -> r instanceof GridRow.Data d && options.href != null
                         ? options.href.apply(d.row()) : null)
-                .withProperty("a", r -> ctx.t("row.open"))
+                .withProperty("m", r -> options.editing != null)
+                .withProperty("a", r -> ctx.t(options.editing != null ? "grid.rowActions" : "row.open"))
                 .withProperty("t", r -> r instanceof GridRow.Total t && !startsWithValue(t) ? t.function()
                         : r instanceof GridRow.Break b ? b.label() : "")
                 .withProperty("c", r -> r instanceof GridRow.Total ? "ir-break-label ir-function" : "ir-break-label")
@@ -265,11 +334,13 @@ public class ReportGridView extends Composite<Div> {
         if (width != null) {
             column.setWidth(width + "px").setFlexGrow(0);
         } else {
-            column.setAutoWidth(true).setFlexGrow(c.type() == ColumnType.TEXT ? 1 : 0);
+            boolean grow = structure.stretch() == null ? c.type() == ColumnType.TEXT : structure.stretch();
+            column.setAutoWidth(true).setFlexGrow(grow ? 1 : 0);
         }
-        column.setPartNameGenerator(r -> r instanceof GridRow.Data d ? d.highlights().stream()
+        column.setPartNameGenerator(r -> r instanceof GridRow.Data d ? parts(d.highlights().stream()
                 .filter(h -> !h.wholeRow() && h.condition().column().equals(c.id())).findFirst()
-                .map(h -> "hl-" + h.id()).orElse(null) : null);
+                .map(h -> "hl-" + h.id()).orElse(null),
+                options.editing == null ? null : options.editing.cellPart(d.row(), c)) : null);
     }
 
     /** Whether the first column has a total of its own, so that the name of the function must share its cell. */
@@ -286,8 +357,10 @@ public class ReportGridView extends Composite<Div> {
 
     private String text(GridRow row, ColumnInfo c, boolean first) {
         return switch (row) {
-            case GridRow.Data d -> c.type() == ColumnType.BOOLEAN && d.row().get(c.id()) != null
-                    ? ctx.t("value." + d.row().get(c.id())) : formatter.format(d.row().get(c.id()), c.format());
+            case GridRow.Data d -> {
+                Object v = options.editing == null ? d.row().get(c.id()) : options.editing.value(d.row(), c);
+                yield v instanceof Boolean ? ctx.t("value." + v) : formatter.format(v, c.format());
+            }
             case GridRow.Break b -> first && !options.linkVisible ? b.label() : "";
             case GridRow.Total t -> t.values().getOrDefault(c.id(),
                     first && !options.linkVisible ? t.function() : "");

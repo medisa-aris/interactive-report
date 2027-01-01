@@ -59,6 +59,17 @@ public class ReportToolbar extends Composite<Div> {
         boolean hasDetailView();
 
         List<Integer> rowsPerPageOptions();
+
+        void refreshData();
+
+        /** Entries of the Selection menu; empty for no such menu. */
+        default List<Entry> selectionMenu() {
+            return List.of();
+        }
+    }
+
+    /** An entry in a menu. */
+    public record Entry(VaadinIcon icon, String key, Runnable action) {
     }
 
     private final transient ReportContext ctx;
@@ -67,6 +78,7 @@ public class ReportToolbar extends Composite<Div> {
     private final Div reports = Ui.div("ir-toolbar-slot");
     private final Div views = Ui.div("ir-views");
     private final MenuBar menu = new MenuBar();
+    private final Div editing = Ui.div("ir-toolbar-editing");
     private final Div end = Ui.div("ir-toolbar-end");
     private String searchColumn;
 
@@ -78,7 +90,7 @@ public class ReportToolbar extends Composite<Div> {
         if (ctx.has(Feature.SEARCH)) {
             getContent().add(searchBox());
         }
-        getContent().add(reports, views, menu, end);
+        getContent().add(reports, views, menu, editing, end);
         menu.addThemeVariants(MenuBarVariant.TERTIARY);
     }
 
@@ -86,6 +98,11 @@ public class ReportToolbar extends Composite<Div> {
     public void setEndComponents(List<Component> components) {
         end.removeAll();
         end.add(components);
+    }
+
+    /** Buttons for editing, after the Actions menu. */
+    public void setEditingComponents(Component... components) {
+        editing.add(components);
     }
 
     private Component searchBox() {
@@ -264,6 +281,7 @@ public class ReportToolbar extends Composite<Div> {
                 () -> new AggregateDialog(ctx).open());
         entry(data, report && ctx.has(Feature.COMPUTE), VaadinIcon.CALC, "menu.compute",
                 () -> new ComputeDialog(ctx).open());
+        entry(data, ctx.has(Feature.REFRESH), VaadinIcon.REFRESH, "menu.refresh", actions::refreshData);
         entry(data, ctx.has(Feature.FLASHBACK) && ctx.engine().definition().source().supportsFlashback(),
                 VaadinIcon.TIME_BACKWARD, "menu.flashback", () -> new FlashbackDialog(ctx).open());
         submenu(m, VaadinIcon.TABLE, "menu.data", data);
@@ -284,7 +302,21 @@ public class ReportToolbar extends Composite<Div> {
                 }
             });
         }
+        if (report && ctx.has(Feature.STRETCH)) {
+            format.add(sub -> {
+                boolean on = Boolean.TRUE.equals(s.stretch());
+                MenuItem i = sub.addItem(ctx.t("menu.stretch"), e -> ctx.tryChange(x -> x.withStretch(!on)));
+                i.setCheckable(true);
+                i.setChecked(on);
+            });
+        }
         submenu(m, VaadinIcon.WRENCH, "menu.format", format);
+
+        List<Consumer<SubMenu>> selection = new ArrayList<>();
+        if (report) {
+            actions.selectionMenu().forEach(e -> entry(selection, true, e.icon(), e.key(), e.action()));
+        }
+        submenu(m, VaadinIcon.CHECK_SQUARE_O, "menu.selection", selection);
 
         boolean chart = ctx.has(Feature.CHART);
         boolean groupBy = ctx.has(Feature.GROUP_BY);

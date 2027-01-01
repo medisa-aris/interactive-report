@@ -26,6 +26,7 @@ import org.vaadin.addons.interactivereport.engine.ReportQuery;
 import org.vaadin.addons.interactivereport.engine.SourceColumn;
 import org.vaadin.addons.interactivereport.engine.expr.Evaluator;
 import org.vaadin.addons.interactivereport.engine.expr.Expr;
+import org.vaadin.addons.interactivereport.model.AggregateFunction;
 import org.vaadin.addons.interactivereport.model.ColumnType;
 import org.vaadin.addons.interactivereport.model.ReportRow;
 import org.vaadin.addons.interactivereport.model.Sort;
@@ -175,6 +176,14 @@ public final class ItemsReportSource<T> implements ReportDataSource {
             }
             return result;
         }).toList();
+    }
+
+    @Override
+    public List<Object[]> topValues(ReportQuery query, String column, int limit) {
+        List<Object[]> all = new ArrayList<>(group(query, List.of(column),
+                List.of(new Measurement(AggregateFunction.COUNT, null)), Integer.MAX_VALUE));
+        all.sort(Comparator.comparing((Object[] r) -> (BigDecimal) r[1]).reversed());
+        return all.size() > limit ? all.subList(0, limit) : all;
     }
 
     private static Object aggregate(Measurement m, List<ReportRow> rows) {

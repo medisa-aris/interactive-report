@@ -10,6 +10,7 @@ public final class ReportColumn {
     private String label;
     private String format;
     private String helpText;
+    private String group;
     private boolean visible = true;
     private boolean available = true;
     private boolean sortable = true;
@@ -70,6 +71,16 @@ public final class ReportColumn {
     /** Explanation shown in the column heading menu. */
     public ReportColumn helpText(String value) {
         helpText = value;
+        return this;
+    }
+
+    public String group() {
+        return group;
+    }
+
+    /** Heading above this column, shared with its neighbours of the same group. */
+    public ReportColumn group(String value) {
+        group = value;
         return this;
     }
 

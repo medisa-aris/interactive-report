@@ -49,7 +49,19 @@ public final class ReportEngine {
     static final int MAX_CHART_POINTS = 200;
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
+    /** How long a count is reused while the user turns pages. */
+    private static final Duration COUNT_AGE = Duration.ofSeconds(60);
+
     private final ReportDefinition definition;
+    private volatile List<Restriction> restrictions = List.of();
+    private volatile CachedCount lastCount;
+
+    private record CountKey(List<Filter> filters, List<Computation> computations, List<Restriction> restrictions,
+            Integer flashback) {
+    }
+
+    private record CachedCount(CountKey key, long count, Instant at) {
+    }
 
     public ReportEngine(ReportDefinition definition) {
         this.definition = definition;
@@ -57,6 +69,16 @@ public final class ReportEngine {
 
     public ReportDefinition definition() {
         return definition;
+    }
+
+    /** Conditions that always apply, on top of the filters in the state. */
+    public void setRestrictions(List<Restriction> value) {
+        restrictions = List.copyOf(value);
+    }
+
+    /** Forgets what was remembered about the data. Call this after the data changed. */
+    public void dataChanged() {
+        lastCount = null;
     }
 
     // ---- columns ----
@@ -116,10 +138,15 @@ public final class ReportEngine {
 
     /** Fails with a {@link ReportException} when the state contains something that cannot be used. */
     public ReportQuery query(ReportState state) {
-        return query(state, f -> true);
+        return query(state, f -> true, restrictions);
     }
 
-    private ReportQuery query(ReportState state, Predicate<Filter> include) {
+    /** Like {@link #query(ReportState)}, with other restrictions. */
+    ReportQuery query(ReportState state, List<Restriction> restrictions) {
+        return query(state, f -> true, restrictions);
+    }
+
+    private ReportQuery query(ReportState state, Predicate<Filter> include, List<Restriction> restrictions) {
         LocalDateTime now = LocalDateTime.now().withNano(0);
         Map<String, ColumnInfo> columns = byId(state);
         List<ColumnInfo> known = new ArrayList<>(sourceColumns());
@@ -131,6 +158,11 @@ public final class ReportEngine {
             known.add(columns.get(c.id()));
         }
         List<Expr> where = new ArrayList<>();
+        for (Restriction r : restrictions) {
+            where.add(r.text() != null ? search(r.text(), columns.values())
+                    : Exprs.or(r.anyOf().stream().map(all -> Exprs.and(all.stream()
+                            .map(c -> condition(c, columns, now)).toList())).toList()));
+        }
         for (Filter f : state.filters()) {
             if (f.enabled() && include.test(f)) {
                 where.add(switch (f.kind()) {
@@ -258,12 +290,35 @@ public final class ReportEngine {
     // ---- report view ----
 
     public long count(ReportState state) {
-        return definition.source().count(query(state), definition.maxRows());
+        CountKey key = new CountKey(state.filters().stream().filter(Filter::enabled).toList(), state.computations(),
+                restrictions, state.flashbackMinutes());
+        CachedCount last = lastCount;
+        if (last != null && last.key().equals(key) && last.at().isAfter(Instant.now().minus(COUNT_AGE))) {
+            return last.count();
+        }
+        long count = definition.source().count(query(state), definition.maxRows());
+        lastCount = new CachedCount(key, count, Instant.now());
+        return count;
     }
 
     public List<ReportRow> fetch(ReportState state, long offset, int limit) {
         long max = Math.min(limit, definition.maxRows() - offset);
         return max <= 0 ? List.of() : definition.source().fetch(query(state), offset, (int) max);
+    }
+
+    /**
+     * Like {@link #fetch}, for a report whose size is known. Pages near the end are read backwards from the last row,
+     * which is much faster on large tables.
+     */
+    public List<ReportRow> fetch(ReportState state, long offset, int limit, long count) {
+        long size = Math.min(limit, count - offset);
+        if (offset <= count / 2 || size <= 0 || count >= definition.maxRows()) {
+            return fetch(state, offset, limit);
+        }
+        ReportQuery query = query(state);
+        return definition.source().fetch(query.withSorts(query.sorts().stream().map(s -> new Sort(s.column(),
+                !s.descending(), s.nullsFirst() ? Sort.Nulls.LAST : Sort.Nulls.FIRST)).toList()),
+                count - offset - size, (int) size).reversed();
     }
 
     public void forEach(ReportState state, long limit, Consumer<ReportRow> consumer) {
@@ -344,7 +399,8 @@ public final class ReportEngine {
 
     /** Distinct values of a column, ignoring filters on that column itself. */
     public List<Object> distinctValues(ReportState state, String column, int limit) {
-        ReportQuery query = query(state, f -> f.condition() == null || !f.condition().column().equals(column));
+        ReportQuery query = query(state, f -> f.condition() == null || !f.condition().column().equals(column),
+                restrictions);
         return definition.source().group(query, List.of(column), List.of(), limit).stream().map(r -> r[0]).toList();
     }
 
