@@ -36,7 +36,7 @@ public class OrderDatabase {
         jdbc.execute("""
                 insert into orders_history
                 with n as (select x as id, mod(x * 7919, 104729) as h from system_range(1, 100000))
-                select id, dateadd(day, -mod(h, 730), current_date),
+                select id, dateadd(day, -mod(id * 31, 730), current_date),
                   'Customer ' || lpad(mod(h * 31, 400) + 1, 3, '0'),
                   array['Jakarta','Bandung','Surabaya','Medan','Makassar','Denpasar','Semarang'][mod(h, 7) + 1],
                   array['Electronics','Furniture','Groceries','Clothing','Books'][mod(h, 5) + 1],
@@ -56,6 +56,7 @@ public class OrderDatabase {
                 update orders_history o set valid_to = dateadd(minute, -30, current_timestamp)
                 where status = 'Processing' and order_id <= 1800""");
         jdbc.execute("create index orders_history_date on orders_history (order_date)");
+        jdbc.execute("analyze");
         LoggerFactory.getLogger(OrderDatabase.class).info("Created 100,000 demo orders");
     }
 }
