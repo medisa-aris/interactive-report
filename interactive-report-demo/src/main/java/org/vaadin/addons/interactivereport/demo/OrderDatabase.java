@@ -69,6 +69,20 @@ public class OrderDatabase {
         for (int i = 1; i <= 3; i++) {
             jdbc.queryForObject("select sum(quantity * unit_price + " + i + ") from orders", Double.class);
         }
+        keepSavesAfterKill();
+    }
+
+    /**
+     * H2 2.5.252 notes its latest state in the file header only after about 20 writes. When a large database is opened
+     * again and the server is killed before that, the changes saved until then are lost. So make these writes now.
+     */
+    private void keepSavesAfterKill() {
+        jdbc.execute("create table if not exists demo_start (n int not null)");
+        for (int i = 0; i < 30; i++) {
+            jdbc.update("delete from demo_start");
+            jdbc.update("insert into demo_start values (?)", i);
+            jdbc.execute("checkpoint sync");
+        }
     }
 
     private void fill() {

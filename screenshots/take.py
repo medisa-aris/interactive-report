@@ -18,7 +18,7 @@ def main():
             options.setdefault("viewport", {"width": 1280, "height": 800})
             page = browser.new_context(locale="en-US", **options).new_page()
             page.goto(URL + path)
-            page.locator(".ir-toolbar").wait_for()
+            page.locator(".ir-toolbar, .ir-smart").first.wait_for()
             page.wait_for_timeout(700)
             return page
 
@@ -107,12 +107,65 @@ def main():
         menu(page, "Download")
         shot(page, "10-download")
 
-        shot(open_page("orders"), "11-sql-report")
+        page = open_page("orders")
+        page.wait_for_timeout(1500)
+        shot(page, "11-sql-report")
         page = open_page()
         page.get_by_role("button", name="View detail").click()
         shot(page, "14-detail")
         shot(open_page(color_scheme="dark"), "12-dark")
         shot(open_page(viewport={"width": 390, "height": 800}), "13-phone")
+
+        # The grid, with changes that are never saved.
+        def rows(page):
+            return page.locator("vaadin-grid-cell-content")
+
+        def edit(page, text, value):
+            rows(page).get_by_text(text, exact=True).first.dblclick()
+            page.wait_for_timeout(600)
+            page.keyboard.press("Control+A")
+            page.keyboard.type(value)
+
+        def row_menu(page, number, text=None):
+            page.locator("vaadin-grid .ir-link").nth(number).click()
+            page.wait_for_timeout(500)
+            if text:
+                page.locator("[role=menuitem]:visible").filter(has_text=text).last.click()
+                page.wait_for_timeout(500)
+
+        page = open_page("order-grid")
+        page.wait_for_timeout(1500)
+        edit(page, "Customer 051", "Customer 777")
+        shot(page, "15-grid-edit")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        edit(page, "Customer 101", " ")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        row_menu(page, 5, "Delete")
+        shot(page, "16-grid-changes")
+        row_menu(page, 2)
+        shot(page, "17-grid-row-menu")
+        page.locator("[role=menuitem]:visible").filter(has_text="Single Row").last.click()
+        page.wait_for_timeout(500)
+        shot(page, "18-grid-single-row")
+
+        page = open_page("smart-filters")
+        chips = page.locator(".ir-smart-suggestions:not(.ir-busy) vaadin-button")
+        chips.first.wait_for()
+        shot(page, "19-smart-filters")
+        chips.filter(has_text="City").click()
+        page.wait_for_timeout(2500)
+        page.locator(".ir-smart-input input").fill("co")
+        page.wait_for_timeout(2000)
+        shot(page, "20-smart-typing")
+        page.locator(".ir-smart-input input").fill("")
+        page.wait_for_timeout(900)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(500)
+        page.locator(".ir-smart-token vaadin-button").first.click()
+        page.wait_for_timeout(1500)
+        shot(page, "21-smart-values")
         browser.close()
 
 

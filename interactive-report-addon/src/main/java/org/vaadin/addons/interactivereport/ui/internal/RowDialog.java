@@ -26,6 +26,10 @@ public class RowDialog extends ReportDialog {
         EditSession session = editing.session();
         FormLayout form = new FormLayout();
         form.setAutoResponsive(true);
+        form.setAutoRows(true);
+        form.setMaxColumns(2);
+        form.setExpandColumns(true);
+        form.setExpandFields(true);
         for (ColumnInfo c : ctx.columns()) {
             Component field;
             if (editing.active() && !c.computed() && session.canEdit(row, c.id())) {
